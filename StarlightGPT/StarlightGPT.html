@@ -53,104 +53,63 @@ dialog{background:#18152d;color:white;width:min(760px,90vw);border:1px solid #97
 <g class="w"><use class="fold" href="#wingShape"/></g><g transform="translate(300 0) scale(-1 1)"><g class="w"><use class="fold" href="#wingShape"/></g></g>
 <g class="aura" stroke="#ffe9a6" fill="none"><circle cx="150" cy="55" r="43" stroke-dasharray="3 6"/><path d="M122 42L112 9L139 32M178 42L188 9L161 32" fill="#fff2c4"/><path d="M150 5L163 39L202 55L163 70L150 104L137 70L98 55L137 39Z"/></g><g class="gem"><circle cx="150" cy="58" r="26" fill="#282046" stroke="#cfbafa"/><path fill="#c2ffff" d="M150 17L157 51L180 58L157 65L150 99L143 65L120 58L143 51Z"/></g></svg>
 <div id="formLabel"></div><div id="subtitle" aria-live="polite">「让我先看看它的出招。」</div>
-<h3>真人配音 · 本地录制</h3><p id="prompt"></p>
-<button id="record" onclick="recordLine()">开始录音</button>
-<label>导入原声 <input id="import" type="file" accept="audio/*" style="max-width:100%"></label>
-<p>录音只保留在本页，刷新前请逐条下载。<a id="download" style="color:#b6f2ff" hidden>下载本句 WAV</a></p>
-<select id="scene" aria-label="试听事件"></select>
-<button onclick="preview()">试听与预览</button>
-<label><input type="checkbox" id="speech" checked onchange="if(!this.checked)stopVoice()">战斗语音</label>
-<div id="statusText" role="status"></div></section>
+<select id="scene" aria-label="演出事件"></select>
+<button onclick="preview()">预览演出</button>
+<label>战斗音效 <input id="volume" type="range" min="0" max="1" step="0.05" value="0.5"></label></section>
 <div id="ui"></div><label><input id="mode" type="checkbox" checked onchange="auto=this.checked;draw()"> 满 4 星辉自动龙化（下一张牌前触发）</label><div><button onclick="checkpoint(false)">保存进度</button> <button onclick="checkpoint(true)">读取进度</button> <span id="saved" role="status"></span></div>
 <p>✧ 星核　每回合首次在攻击与技能之间切换，获得 1 星辉。每回合重新计算。</p>
 <p>✧ 学习　同名牌共享经验。每用一次，下次首击或防御牌的格挡提高 2，最多提高 6。经验持续整场战斗。</p>
 <p>✧ 龙化　消耗 4 星辉，本回合接下来的每张牌额外结算一次。额外结算不增加经验。</p>
 <script>
 const lines={
- form:['龙化','退后一点……我来。','先低声提醒同伴，停半拍，最后两个字稳稳落下。'],
- learn:['精通','哦，原来是这样。','刚想通，带一点笑意。'],
- hurt:['受伤','嘶……没事。','短促吸气，后半句轻些。'],
- potion:['药水','嗯，好多了。','轻轻呼出一口气。'],
- win:['胜利','走吧。下一层，我带路。','放松下来，像在招呼身边的人。'],
- lose:['战败','抱歉……这次，没能护住你。','气息渐弱，留一点尾音。']
+ form:['龙化','退后一点……我来。'],
+ learn:['精通','哦，原来是这样。'],
+ hurt:['受伤','嘶……没事。'],
+ potion:['药水','嗯，好多了。'],
+ win:['胜利','走吧。下一层，我带路。'],
+ lose:['战败','抱歉……这次，没能护住你。']
 }
 const el=id=>document.getElementById(id)
-let currentVoice, effects=[], lastLine=-Infinity
-const clips=new Map()
-let recording=null,busy=false
-function stopVoice(){
- currentVoice?.pause()
- currentVoice=null
-}
-function note(text){el('statusText').textContent=text}
-function choose(){
- const k=el('scene').value,v=clips.get(k)
- el('prompt').textContent='「'+lines[k][1]+'」 '+lines[k][2]
- el('download').hidden=!v
- if(v){el('download').href=v;el('download').download=k+'.wav'}
- note(v?'已载入原声':'暂无录音，播放时仅显示字幕和动作。')
-}
-function initVoices(){
- if(typeof window==='undefined')return
+let effects=[],lastLine=-Infinity,ctx,bus
+if(typeof window!=='undefined'){
  for(const [key,[label]] of Object.entries(lines))el('scene').add(new Option(label,key))
- el('scene').onchange=()=>{stopVoice();choose()}
- el('import').onchange=async e=>{
-  const file=e.target.files[0];e.target.value=''
-  if(file)await installVoice(el('scene').value,file)
- }
- choose()
+ el('volume').oninput=()=>{if(bus)bus.gain.value=Number(el('volume').value)}
 }
-function wav(buffer){
- const count=buffer.length, data=new ArrayBuffer(44+count*2),view=new DataView(data)
- function label(i,s){for(const c of s)view.setUint8(i++,c.charCodeAt(0))}
- const u16=(i,x)=>view.setUint16(i,x,true),u32=(i,x)=>view.setUint32(i,x,true)
- label(0,'RIFF');u32(4,36+count*2);label(8,'WAVEfmt ');u32(16,16);u16(20,1);u16(22,1)
- u32(24,buffer.sampleRate);u32(28,buffer.sampleRate*2);u16(32,2);u16(34,16);label(36,'data');u32(40,count*2)
- const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i))
- for(let j=0;j<count;j++){
-  let v=0
-  for(const c of channels)v+=c[j]/channels.length
-  view.setInt16(44+2*j,Math.max(-1,Math.min(1,v))*32767,true)
- }
- return new Blob([data],{type:'audio/wav'})
-}
-async function installVoice(k,blob){
- if(busy||recording)return
- busy=true;let ctx
+function sound(key){
+ if(typeof window==='undefined'||!Number(el('volume').value))return
  try{
-  if(blob.size>12000000)throw Error()
-  ctx=new AudioContext()
-  const decoded=await ctx.decodeAudioData(await blob.arrayBuffer())
-  if(decoded.duration>20||decoded.duration<.1)throw Error()
-  const url=URL.createObjectURL(wav(decoded))
-  stopVoice()
-  if(clips.has(k))URL.revokeObjectURL(clips.get(k))
-  clips.set(k,url);choose()
-  note(lines[k][0]+'已载入。请试听并下载保存，刷新页面会清空录音。')
- }catch{note('无法读取，请使用 0.1 至 20 秒、12 MB 以内的音频。')}
- finally{busy=false;ctx?.close()}
-}
-async function recordLine(){
- if(recording){if(recording.state==='recording')recording.stop();return}
- if(busy)return
- let stream
- const k=el('scene').value
- busy=true
- try{
-  stopVoice()
-  stream=await navigator.mediaDevices.getUserMedia({audio:true})
-  const rec=new MediaRecorder(stream),parts=[]
-  const timer=setTimeout(()=>{if(rec.state==='recording')rec.stop()},15000)
-  rec.ondataavailable=e=>parts.push(e.data)
-  rec.onstop=()=>{
-   clearTimeout(timer);stream.getTracks().forEach(t=>t.stop())
-   recording=null;el('record').textContent='开始录音';el('scene').disabled=false
-   installVoice(k,new Blob(parts,{type:rec.mimeType}))
+  if(!ctx){
+   ctx=new AudioContext()
+   bus=ctx.createGain()
+   bus.connect(ctx.destination)
+   bus.gain.value=Number(el('volume').value)
   }
-  rec.start();recording=rec;el('record').textContent='停止录音';el('scene').disabled=true
-  note('正在录制，15 秒后自动停止。')
- }catch{stream?.getTracks().forEach(t=>t.stop());note('未能启用麦克风，可以用手机录音机录好再导入。')}
- finally{busy=false}
+  if(ctx.state==='suspended')ctx.resume().catch(()=>{})
+  const t=ctx.currentTime
+  function layer(noise,from,to,duration,level,delay=0){
+   const start=t+delay,g=ctx.createGain()
+   let source,control
+   if(noise){
+    source=ctx.createBufferSource()
+    const buffer=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*duration),ctx.sampleRate)
+    const data=buffer.getChannelData(0)
+    for(let j=0;j<data.length;j++)data[j]=Math.random()*2-1
+    source.buffer=buffer
+    const f=ctx.createBiquadFilter()
+    f.type='bandpass';f.Q.value=.85
+    source.connect(f);f.connect(g);control=f.frequency
+   }else{source=ctx.createOscillator();source.connect(g);control=source.frequency}
+   control.setValueAtTime(from,start);control.exponentialRampToValueAtTime(to,start+duration)
+   g.gain.setValueAtTime(0,start);g.gain.linearRampToValueAtTime(level,start+.008)
+   g.gain.exponentialRampToValueAtTime(.0001,start+duration)
+   g.connect(bus);source.start(start);source.stop(start+duration)
+  }
+  if(key==='card')layer(true,4600,850,.16,.2)
+  else if(key==='hurt'||key==='lose'){layer(false,145,43,.26,.44);layer(true,1150,100,.25,.45)}
+  else if(key==='form'){layer(true,370,4200,.74,.46);layer(false,125,44,.64,.35,.11);layer(true,2150,240,.62,.38,.2)}
+  else if(key==='potion')layer(false,395,1030,.19,.17)
+  else{layer(true,5800,1800,.32,.1);layer(false,1480,1435,.44,.09)}
+ }catch{ /* Visuals remain available without audio support. */ }
 }
 let previewTimer
 function preview(){
@@ -165,8 +124,9 @@ function preview(){
 }
 function cue(key,manual=false){
  if(typeof window==='undefined')return
+ sound(key)
  const text=lines[key][1],now=performance.now()
- if(!manual&&['learn','hurt','potion'].includes(key)&&now-lastLine<3500)return
+ if(!manual&&['learn','potion'].includes(key)&&now-lastLine<3500)return
  lastLine=now
  el('subtitle').textContent='「'+text+'」'
  effects.forEach(e=>e.cancel());effects=[]
@@ -179,16 +139,7 @@ function cue(key,manual=false){
   }
   effects.push(document.querySelector('#stage .gem').animate([{opacity:1},{opacity:.45,filter:'drop-shadow(0 0 9px cyan)'},{opacity:1}],timing))
  }
- stopVoice()
- if(!manual&&!el('speech').checked)return
- if(recording||busy)return
- const src=clips.get(key)
- if(!src){if(manual)note('这句还没有真人录音，当前仅预览动作。');return}
- const audio=currentVoice=new Audio(src)
- audio.play().catch(()=>note('播放失败，请点击试听或重新导入。'))
-
 }
-initVoices()
 let hp,foe,turn,energy,block,stars,last,earned,dragon,xp,hand,msg
 const names=['星爪','翼盾','观星','吐息'],base=[6,5,3,9]
 const starter=[0,0,0,0,1,1,1,1,2,3]
@@ -203,7 +154,7 @@ function shuffle(cards){
 function start(){
  stock=[0,1,2]
  pile=shuffle([...deck]);discard=[];hand=[]
-stopVoice();lastLine=-Infinity;if(typeof window!=="undefined")el("subtitle").textContent="「让我先看看它的出招。」";hp=72;foe=115;turn=0;stars=2;xp=Array(85).fill(0);msg='「让我先看看它的出招。」';next()}
+lastLine=-Infinity;if(typeof window!=="undefined")el("subtitle").textContent="「让我先看看它的出招。」";hp=72;foe=115;turn=0;stars=2;xp=Array(85).fill(0);msg='「让我先看看它的出招。」';next()}
 function intent(){return [8,15,5,21][turn%4]}
 const rules=[[1, 6, 0, 0, 0, 1, "none", "none", 0], [1, 0, 5, 0, 0, 1, "none", "none", 0], [1, 0, 3, 1, 0, 1, "none", "none", 0], [1, 9, 0, 0, 0, 1, "none", "none", 0], [0, 3, 0, 0, 0, 1, "none", "none", 0], [0, 0, 2, 0, 0, 1, "none", "none", 0], [1, 5, 3, 0, 0, 1, "none", "none", 0], [1, 4, 0, 1, 0, 1, "none", "none", 0], [1, 0, 4, 0, 1, 1, "none", "none", 0], [2, 15, 0, 0, 0, 1, "none", "none", 0], [1, 4, 0, 0, 0, 2, "none", "none", 0], [2, 0, 13, 0, 0, 1, "none", "none", 0], [1, 5, 0, 0, 1, 1, "none", "none", 0], [0, 0, 1, 1, 0, 1, "none", "none", 0], [1, 0, 0, 2, 1, 1, "none", "none", 0], [2, 10, 0, 0, 2, 1, "none", "none", 0], [2, 0, 10, 2, 0, 1, "none", "none", 0], [2, 5, 0, 0, 0, 3, "none", "none", 0], [2, 9, 8, 0, 0, 1, "none", "none", 0], [1, 0, 7, 0, 0, 1, "none", "none", 0], [1, 0, 0, 0, 2, 1, "none", "none", 0], [3, 32, 0, 0, 0, 1, "none", "none", 0], [2, 12, 6, 1, 0, 1, "none", "none", 0], [2, 0, 9, 1, 2, 1, "none", "none", 0], [1, 0, 6, 2, 0, 1, "none", "none", 0], [1, 6, 0, 0, 0, 1, "first", "damage", 4], [1, 4, 0, 0, 1, 1, "first", "stars", 1], [1, 0, 6, 0, 0, 1, "first", "block", 4], [0, 0, 2, 0, 0, 1, "first", "draw", 1], [2, 8, 6, 0, 0, 1, "first", "stars", 2], [1, 3, 0, 0, 0, 2, "first", "damage", 2], [2, 0, 12, 0, 0, 1, "first", "draw", 2], [1, 7, 0, 0, 0, 1, "first", "draw", 2], [0, 3, 0, 0, 0, 1, "later", "damage", 2], [1, 0, 5, 0, 0, 1, "later", "stars", 1], [1, 5, 0, 0, 0, 1, "later", "block", 4], [1, 0, 3, 0, 1, 1, "later", "draw", 1], [2, 11, 0, 0, 0, 1, "later", "damage", 6], [2, 5, 0, 0, 0, 2, "later", "block", 6], [1, 0, 5, 0, 0, 1, "later", "stars", 2], [1, 6, 0, 0, 0, 1, "charged", "block", 4], [1, 0, 5, 0, 0, 1, "charged", "draw", 1], [2, 12, 0, 0, 0, 1, "charged", "damage", 8], [0, 0, 2, 0, 0, 1, "charged", "stars", 1], [1, 4, 2, 0, 0, 1, "charged", "draw", 1], [2, 7, 0, 0, 0, 2, "charged", "damage", 4], [2, 0, 10, 0, 1, 1, "charged", "stars", 3], [1, 6, 0, 0, 0, 1, "rich", "damage", 4], [1, 0, 6, 0, 0, 1, "rich", "block", 4], [2, 9, 0, 1, 0, 1, "rich", "draw", 2], [1, 5, 0, 0, 0, 1, "rich", "stars", 2], [1, 0, 4, 0, 1, 1, "rich", "block", 5], [2, 6, 0, 0, 0, 2, "rich", "damage", 4], [1, 0, 5, 0, 1, 1, "rich", "stars", 2], [1, 5, 0, 0, 0, 1, "low", "stars", 2], [0, 0, 2, 0, 0, 1, "low", "block", 3], [1, 0, 4, 1, 0, 1, "low", "draw", 1], [1, 3, 0, 0, 0, 2, "low", "damage", 3], [2, 0, 11, 0, 0, 1, "low", "stars", 3], [1, 7, 0, 0, 0, 1, "low", "draw", 2], [2, 10, 0, 0, 0, 1, "low", "stars", 4], [1, 6, 0, 0, 0, 1, "learned", "block", 4], [1, 0, 6, 0, 0, 1, "learned", "stars", 1], [1, 5, 0, 0, 0, 1, "learned", "draw", 1], [1, 0, 5, 0, 0, 1, "learned", "draw", 1], [2, 12, 0, 0, 0, 1, "learned", "damage", 6], [1, 0, 6, 0, 0, 1, "learned", "draw", 2], [2, 8, 4, 0, 0, 1, "learned", "stars", 3], [1, 6, 0, 0, 0, 1, "mastered", "damage", 8], [1, 0, 6, 0, 0, 1, "mastered", "block", 9], [1, 0, 4, 0, 1, 1, "mastered", "draw", 2], [1, 6, 0, 0, 0, 1, "mastered", "stars", 3], [2, 4, 0, 0, 0, 3, "mastered", "damage", 4], [1, 0, 7, 0, 0, 1, "mastered", "stars", 4], [2, 13, 0, 0, 0, 1, "mastered", "block", 15], [1, 7, 0, 0, 0, 1, "dragon", "damage", 4], [1, 0, 6, 0, 0, 1, "dragon", "block", 4], [1, 5, 0, 0, 0, 1, "dragon", "draw", 1], [1, 0, 5, 0, 0, 1, "dragon", "stars", 1], [2, 6, 0, 0, 0, 2, "dragon", "damage", 3], [2, 12, 0, 0, 0, 1, "dragon", "block", 6], [1, 0, 4, 0, 1, 1, "dragon", "block", 5], [1, 7, 0, 0, 0, 1, "dragon", "draw", 2], [3, 25, 0, 0, 0, 1, "dragon", "damage", 12], [2, 0, 13, 0, 0, 1, "dragon", "stars", 2]]
 let deck=[...starter],draft=[],auto=true
@@ -245,7 +196,7 @@ function restore(raw){
  ![s.turn,s.block,s.stars].every(x=>number(x))||![-1,0,1].includes(s.last)||
  ![s.earned,s.dragon,s.auto].every(x=>typeof x==='boolean'))throw Error('快照无效')
  ;({relics,stock,deck,pile,discard,hand,hp,foe,turn,energy,block,stars,last,earned,dragon,xp,auto}=s)
- stopVoice();msg='已恢复战斗';draw()
+ msg='已恢复战斗';draw()
  if(typeof window!=='undefined'){el('mode').checked=auto;el('subtitle').textContent='「继续吧。」'}
 }
 function checkpoint(read){
@@ -317,6 +268,7 @@ function play(j){
  if(!Number.isInteger(j)||hp<=0||foe<=0||hand[j]==null)return
  const code=hand[j],i=code%85,e=estimate(code)
  if(e.cost>energy)return
+ sound('card')
  hand.splice(j,1);energy-=e.cost
  if(e.enter){stars-=4;dragon=true}
  stars+=e.stars;earned=earned||e.charge;last=e.type

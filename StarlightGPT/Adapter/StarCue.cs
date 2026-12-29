@@ -2,11 +2,10 @@ using Godot;
 
 namespace StarlightDragon.StarlightDragonCode.Cards;
 
-// Presentation only. Never delay a game command on speech or animation.
+// Presentation only. Never delay a game command on animation.
 internal static class StarCue
 {
     static Label? current;
-    static AudioStreamPlayer? player;
     public static void Show(int stars,bool transformed,bool mastered,bool dragon)
     {
         try { Callable.From(()=>Render(stars,transformed,mastered,dragon)).CallDeferred(); }
@@ -39,16 +38,6 @@ internal static class StarCue
             tween.TweenInterval(line.Length>0?1.8:0.7);
             tween.TweenProperty(label,"modulate:a",0f,0.26);
             tween.TweenCallback(Callable.From(label.QueueFree));
-            if(line.Length==0) return;
-            var key=transformed?"form":"learn";
-            var path=$"res://StarlightDragon/voice/{key}.wav";
-            if(!ResourceLoader.Exists(path)) return;
-            if(GodotObject.IsInstanceValid(player)) player!.QueueFree();
-            var voice=new AudioStreamPlayer { Stream=GD.Load<AudioStream>(path) };
-            player=voice;
-            scene.AddChild(voice);
-            voice.Finished+=voice.QueueFree;
-            voice.Play();
         }
         catch(Exception e) { GD.PushWarning(e.Message); }
     }
