@@ -29,14 +29,80 @@ dialog{background:#18152d;color:white;width:min(760px,90vw);border:1px solid #97
 #motion:checked ~ :is(#ui,dialog) .flipped .front *{animation-play-state:paused}
 }
 </style><small>✧　战斗试作　/　01</small><h1>星辉之龙 · GPT</h1>
-<input type="checkbox" id="motion" checked><label for="motion"> 精选卡动效（观星、吐息）</label> <button onclick="openCollection()">全部卡牌</button><dialog id="collection"><button onclick="this.closest('dialog').close()">返回战斗</button><h2>全部卡牌 · 星辉之龙</h2><p>双击卡牌查看背面，再双击翻回。键盘可用空格键。</p><article id="catalog"></article></dialog><div id="ui"></div>
+<input type="checkbox" id="motion" checked><label for="motion"> 卡牌与星翼动效</label> <button onclick="openCollection()">全部卡牌</button><dialog id="collection"><button onclick="this.closest('dialog').close()">返回战斗</button><h2>全部卡牌 · 星辉之龙</h2><p>双击卡牌查看背面，再双击翻回。键盘可用空格键。</p><article id="catalog"></article></dialog><section id="stage">
+<svg viewBox="0 0 300 106" style="display:block;width:100%;height:112px" aria-label="星翼徽记">
+<defs><g id="wingShape" stroke="#cccdff" stroke-width="1.5" stroke-linejoin="round"><path fill="#8566ca" d="M148 63 Q112 19 69 26L10 8Q33 24 34 51Q64 41 78 72Q98 60 126 89Z"/><path fill="#c4beff" d="M145 64Q99 13 11 9L69 32L35 49L84 36L78 70L97 42L126 88L117 51Z"/></g></defs>
+<g class="w"><use href="#wingShape"/></g><g transform="translate(300 0) scale(-1 1)"><g class="w"><use href="#wingShape"/></g></g>
+<g class="gem"><circle cx="150" cy="58" r="26" fill="#282046" stroke="#cfbafa"/><path fill="#c2ffff" d="M150 17L157 51L180 58L157 65L150 99L143 65L120 58L143 51Z"/></g></svg>
+<div id="subtitle" aria-live="polite">「让我先看看它的出招。」</div>
+<select id="voices" aria-label="本机中文声音" style="max-width:100%"></select>
+<select id="scene" aria-label="试听事件"></select>
+<button onclick="preview()">试听与预览</button>
+<label><input type="checkbox" id="speech" onchange="if(!this.checked)stopVoice()">战斗语音</label>
+<div id="statusText" role="status"></div></section>
+<div id="ui"></div>
 <p>✧ 星核　每回合首次在攻击与技能之间切换，获得 1 星辉。每回合重新计算。</p>
 <p>✧ 学习　同名牌共享经验。每用一次，下一次效果提高 2，最多提高 6。经验持续整场战斗。</p>
 <p>✧ 龙化　消耗 4 星辉，本回合接下来的每张牌额外结算一次。额外结算不增加经验。</p>
 <script>
+const lines={
+ learn:['精通','原来如此，这一招我记住了。'],
+ form:['龙化','星辉，回应我。展翼！'],
+ win:['胜利','赢了！走吧，下一层见。'],
+ hurt:['受伤','没事，我还能继续。'],
+ lose:['战败','下次，我会记得这一招。']
+}
+const el=id=>document.getElementById(id)
+let currentVoice, effects=[], lastLine=-Infinity
+function stopVoice(){
+ currentVoice=null
+ globalThis.speechSynthesis?.cancel()
+}
+function initVoices(){
+ if(typeof window==='undefined')return
+ for(const [key,[label]] of Object.entries(lines))el('scene').add(new Option(label,key))
+ const synth=window.speechSynthesis
+ if(!synth){el('statusText').textContent='浏览器不支持朗读，仅显示字幕。';return}
+ function refresh(){
+  const list=el('voices'),old=list.value
+  const voices=synth.getVoices().filter(v=>v.localService&&/^(zh|cmn)/i.test(v.lang)).sort((a,b)=>Number(/CN/i.test(b.lang))-Number(/CN/i.test(a.lang)))
+  list.replaceChildren(...voices.map(v=>new Option(v.name,v.voiceURI)))
+  if(voices.some(v=>v.voiceURI===old))list.value=old
+  el('statusText').textContent=voices.length?'使用本机中文声音':'未找到本机中文音色，仅显示字幕。'
+ }
+ synth.addEventListener('voiceschanged',refresh);refresh()
+}
+function preview(){cue(el('scene').value,true)}
+function cue(key,manual=false){
+ if(typeof window==='undefined')return
+ const text=lines[key][1],now=performance.now()
+ if(!manual&&['learn','hurt'].includes(key)&&now-lastLine<3500)return
+ lastLine=now
+ el('subtitle').textContent='「'+text+'」'
+ effects.forEach(e=>e.cancel());effects=[]
+ if(el('motion').checked&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  const angle={form:22,win:14,learn:6,hurt:-13,lose:-23}[key]
+  const timing={duration:key==='hurt'?350:1100,easing:'ease-in-out'}
+  for(const wing of document.querySelectorAll('#stage .w')){
+   wing.style.transformOrigin='148px 63px'
+   effects.push(wing.animate([{transform:'rotate(0deg)'},{transform:'rotate('+angle+'deg)'},{transform:'rotate(0deg)'}],timing))
+  }
+  effects.push(document.querySelector('#stage .gem').animate([{opacity:1},{opacity:.45,filter:'drop-shadow(0 0 9px cyan)'},{opacity:1}],timing))
+ }
+ stopVoice()
+ if(!manual&&!el('speech').checked)return
+ const synth=window.speechSynthesis
+ const voice=synth?.getVoices().find(v=>v.localService&&v.voiceURI===el('voices').value)
+ if(!voice)return
+ const u=currentVoice=new SpeechSynthesisUtterance(text)
+ u.voice=voice;u.lang=voice.lang;u.rate=key==='form'?.9:1;u.pitch=key==='form'?.94:1.06
+ u.onerror=()=>{if(currentVoice===u)el('statusText').textContent='朗读失败，请切换本机中文声音。'}
+ synth.speak(u)
+}
+initVoices()
 let hp,foe,turn,energy,block,stars,last,earned,dragon,xp,hand,msg
 const names=['星爪','翼盾','观星','吐息'],base=[6,5,3,9]
-function start(){hp=42;foe=115;turn=0;stars=2;xp=[0,0,0,0];msg='「让我先看看它的出招。」';next()}
+function start(){stopVoice();lastLine=-Infinity;if(typeof window!=="undefined")el("subtitle").textContent="「让我先看看它的出招。」";hp=42;foe=115;turn=0;stars=2;xp=[0,0,0,0];msg='「让我先看看它的出招。」';next()}
 function intent(){return [8,15,5,21][turn%4]}
 function next(){energy=3;block=0;last=-1;earned=dragon=false;hand=[0,1,2,3,turn%2];draw()}
 function value(i){return (base[i]+xp[i]*2)*(dragon?2:1)}
@@ -47,9 +113,9 @@ if(last>=0&&last!==t&&!earned){stars++;earned=true}
 last=t;energy--;let n=value(i)
 if(t)block+=n;else foe=Math.max(0,foe-n)
 if(i===2)stars+=dragon?2:1
-xp[i]=Math.min(3,xp[i]+1);msg=names[i]+' · '+(t?'格挡 +':'伤害 ')+n+(xp[i]===3?'　已精通':'　下次基础效果 +2');draw()}
-function shiftForm(){if(stars>=4&&!dragon&&energy>0){stars-=4;dragon=true;msg='「学会了。现在，跟上我的节奏。」';draw()}}
-function end(){let loss=Math.max(0,intent()-block);hp=Math.max(0,hp-loss);turn++;msg='上一回合受到 '+loss+' 点伤害';next()}
+const learned=xp[i]===2;xp[i]=Math.min(3,xp[i]+1);msg=names[i]+' · '+(t?'格挡 +':'伤害 ')+n+(xp[i]===3?'　已精通':'　下次基础效果 +2');draw();if(!foe)cue('win');else if(learned)cue('learn')}
+function shiftForm(){if(stars>=4&&!dragon&&energy>0){stars-=4;dragon=true;msg='「学会了。现在，跟上我的节奏。」';draw();cue('form')}}
+function end(){let loss=Math.max(0,intent()-block);hp=Math.max(0,hp-loss);turn++;msg='上一回合受到 '+loss+' 点伤害';next();if(loss)cue(hp?'hurt':'lose')}
 function illustration(i){
  const motifs=[
   '<path d="M12 67 Q37 23 99 8 Q45 34 12 67 M34 72 Q62 25 114 12 Q76 34 34 72 M62 72 Q80 39 125 26 Q102 45 62 72" fill="#eae2ff"/>',

@@ -18,3 +18,11 @@ start();play(0);play(3);end();play(0);end();play(0);assert.equal(value(0),12)
 start();assert.equal(value(0),6)
 `,{assert,document:{getElementById:()=>({})}});
 console.log('Prototype OK')
+const events=[]
+require('node:vm').runInNewContext(html.split('<script>')[1].split('</script>')[0]+`
+cue=k=>events.push(k)
+play(2);play(0);shiftForm();end()
+xp[0]=2;play(0);foe=1;play(2)
+start();hp=1;end()
+`,{events,document:{getElementById:()=>({})}})
+assert.deepEqual(events,['form','hurt','learn','win','lose'])
