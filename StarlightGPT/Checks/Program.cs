@@ -49,3 +49,13 @@ test.Resolve("A",1,0,0);
 test.Resolve("A",1,0,0);
 Check(Bonus.Applies("mastered",test,"A",false),"mastered");
 Console.WriteLine("All conditions passed");
+var saved = System.Text.Json.JsonSerializer.Serialize(test.Capture());
+var resumed = Combat.Restore(System.Text.Json.JsonSerializer.Deserialize<Combat.Snapshot>(saved)!);
+Check(resumed.Level("A")==3 && resumed.Dragon && resumed.Charged,"round trip");
+Check(test.Resolve("B",0,3,1)==resumed.Resolve("B",0,3,1) && test.Stars==resumed.Stars,"resume");
+var bad=resumed.Capture();
+bad.Levels["A"]=999;
+try { Combat.Restore(bad); throw new Exception("accepted invalid levels"); }
+catch(ArgumentException) {}
+Check(resumed.Level("A")==3,"snapshot isolation");
+Console.WriteLine("Snapshot checks passed");

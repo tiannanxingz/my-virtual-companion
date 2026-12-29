@@ -89,7 +89,7 @@ def render(out):
     for path in [*sorted((ROOT/'Core').glob('*.cs')),*sorted((ROOT/'Adapter').glob('*.cs'))]:shutil.copy(path,src/path.name)
     manifest=out/(MOD+'.json')
     m=json.loads(manifest.read_text(encoding='utf-8-sig'))
-    m.update(name='星辉之龙 · GPT',version='v0.2.0',description='Starlight Dragon | 学习、星辉与龙化')
+    m.update(name='星辉之龙 · GPT',version='v0.3.0',description='Starlight Dragon | 学习、星辉与龙化')
     m['dependencies'][0]['min_version']='3.4.10'
     save(manifest,m)
     proj=out/(MOD+'.csproj')

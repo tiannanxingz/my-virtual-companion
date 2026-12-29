@@ -34,8 +34,10 @@ dialog{background:#18152d;color:white;width:min(760px,90vw);border:1px solid #97
 #catalog .front em{color:#eac793;font-style:normal}
 #catalog .face{min-height:256px}
 #query,#kind{padding:8px;max-width:95%}
-</style><small>✧　战斗试作　/　01</small><h1>星辉之龙 · GPT</h1>
-<input type="checkbox" id="motion" checked><label for="motion"> 卡牌与星翼动效</label> <button onclick="openCollection()">全部卡牌</button><dialog id="collection"><button onclick="this.closest('dialog').close()">返回战斗</button><h2>全部卡牌 · 星辉之龙</h2><p>双击卡牌查看背面，再双击翻回。键盘可用空格键。</p><div><select id="kind" onchange="browse()"><option>卡牌</option><option>遗物</option><option>药水</option></select> <input id="query" placeholder="搜索名称、效果或稀有度" oninput="browse()"> <label><input type="checkbox" id="plus" onchange="browse()">升级后</label> <span id="count"></span></div><article id="catalog"></article></dialog><section id="stage">
+#builder{padding:9px;margin:8px 0} #builder button,article button.add{font-size:14px;min-height:0;padding:5px 9px}#picks{margin:6px 0}#apply{background:#634a94}
+</style><small>✧　战斗试作　/　03</small><h1>星辉之龙 · GPT</h1>
+<input type="checkbox" id="motion" checked><label for="motion"> 卡牌与星翼动效</label> <button onclick="openCollection()">全部卡牌</button><dialog id="collection"><button onclick="this.closest('dialog').close()">返回战斗</button><h2>图鉴与组牌</h2><p>双击卡牌查看背面，再双击翻回。键盘可用空格键。</p><section id="builder"><b>点击牌名移除，凑齐十张后开战</b> <span id="size"></span><div id="picks"></div>
+<button onclick="draft=[];draftUI()">清空</button> <button onclick="draft=[...starter];draftUI()">初始牌组</button> <button id="apply" onclick="applyDeck()">用此牌组重新开战</button></section><div><select id="kind" onchange="browse()"><option>卡牌</option><option>遗物</option><option>药水</option></select> <input id="query" placeholder="搜索名称、效果或稀有度" oninput="browse()"> <label><input type="checkbox" id="plus" onchange="browse()">升级后</label> <span id="count"></span></div><article id="catalog"></article></dialog><section id="stage">
 <svg viewBox="0 0 300 106" style="display:block;width:100%;height:112px" aria-label="星翼徽记">
 <defs><g id="wingShape" stroke="#cccdff" stroke-width="1.5" stroke-linejoin="round"><path fill="#8566ca" d="M148 63 Q112 19 69 26L10 8Q33 24 34 51Q64 41 78 72Q98 60 126 89Z"/><path fill="#c4beff" d="M145 64Q99 13 11 9L69 32L35 49L84 36L78 70L97 42L126 88L117 51Z"/></g></defs>
 <g class="w"><use href="#wingShape"/></g><g transform="translate(300 0) scale(-1 1)"><g class="w"><use href="#wingShape"/></g></g>
@@ -46,9 +48,9 @@ dialog{background:#18152d;color:white;width:min(760px,90vw);border:1px solid #97
 <button onclick="preview()">试听与预览</button>
 <label><input type="checkbox" id="speech" onchange="if(!this.checked)stopVoice()">战斗语音</label>
 <div id="statusText" role="status"></div></section>
-<div id="ui"></div>
+<div id="ui"></div><label><input id="mode" type="checkbox" checked onchange="auto=this.checked;draw()"> 满 4 星辉自动龙化（下一张牌前触发）</label><div><button onclick="checkpoint(false)">保存进度</button> <button onclick="checkpoint(true)">读取进度</button> <span id="saved" role="status"></span></div>
 <p>✧ 星核　每回合首次在攻击与技能之间切换，获得 1 星辉。每回合重新计算。</p>
-<p>✧ 学习　同名牌共享经验。每用一次，下一次效果提高 2，最多提高 6。经验持续整场战斗。</p>
+<p>✧ 学习　同名牌共享经验。每用一次，下次首击或防御牌的格挡提高 2，最多提高 6。经验持续整场战斗。</p>
 <p>✧ 龙化　消耗 4 星辉，本回合接下来的每张牌额外结算一次。额外结算不增加经验。</p>
 <script>
 const lines={
@@ -118,26 +120,97 @@ function shuffle(cards){
  return cards
 }
 function start(){
- pile=shuffle([...starter]);discard=[];hand=[]
-stopVoice();lastLine=-Infinity;if(typeof window!=="undefined")el("subtitle").textContent="「让我先看看它的出招。」";hp=42;foe=115;turn=0;stars=2;xp=[0,0,0,0];msg='「让我先看看它的出招。」';next()}
+ pile=shuffle([...deck]);discard=[];hand=[]
+stopVoice();lastLine=-Infinity;if(typeof window!=="undefined")el("subtitle").textContent="「让我先看看它的出招。」";hp=72;foe=115;turn=0;stars=2;xp=Array(85).fill(0);msg='「让我先看看它的出招。」';next()}
 function intent(){return [8,15,5,21][turn%4]}
-function next(){energy=3;block=0;last=-1;earned=dragon=false;discard.push(...hand)
- hand=[]
- while(hand.length<5 && (pile.length||discard.length)){
+const rules=[[1, 6, 0, 0, 0, 1, "none", "none", 0], [1, 0, 5, 0, 0, 1, "none", "none", 0], [1, 0, 3, 1, 0, 1, "none", "none", 0], [1, 9, 0, 0, 0, 1, "none", "none", 0], [0, 3, 0, 0, 0, 1, "none", "none", 0], [0, 0, 2, 0, 0, 1, "none", "none", 0], [1, 5, 3, 0, 0, 1, "none", "none", 0], [1, 4, 0, 1, 0, 1, "none", "none", 0], [1, 0, 4, 0, 1, 1, "none", "none", 0], [2, 15, 0, 0, 0, 1, "none", "none", 0], [1, 4, 0, 0, 0, 2, "none", "none", 0], [2, 0, 13, 0, 0, 1, "none", "none", 0], [1, 5, 0, 0, 1, 1, "none", "none", 0], [0, 0, 1, 1, 0, 1, "none", "none", 0], [1, 0, 0, 2, 1, 1, "none", "none", 0], [2, 10, 0, 0, 2, 1, "none", "none", 0], [2, 0, 10, 2, 0, 1, "none", "none", 0], [2, 5, 0, 0, 0, 3, "none", "none", 0], [2, 9, 8, 0, 0, 1, "none", "none", 0], [1, 0, 7, 0, 0, 1, "none", "none", 0], [1, 0, 0, 0, 2, 1, "none", "none", 0], [3, 32, 0, 0, 0, 1, "none", "none", 0], [2, 12, 6, 1, 0, 1, "none", "none", 0], [2, 0, 9, 1, 2, 1, "none", "none", 0], [1, 0, 6, 2, 0, 1, "none", "none", 0], [1, 6, 0, 0, 0, 1, "first", "damage", 4], [1, 4, 0, 0, 1, 1, "first", "stars", 1], [1, 0, 6, 0, 0, 1, "first", "block", 4], [0, 0, 2, 0, 0, 1, "first", "draw", 1], [2, 8, 6, 0, 0, 1, "first", "stars", 2], [1, 3, 0, 0, 0, 2, "first", "damage", 2], [2, 0, 12, 0, 0, 1, "first", "draw", 2], [1, 7, 0, 0, 0, 1, "first", "draw", 2], [0, 3, 0, 0, 0, 1, "later", "damage", 2], [1, 0, 5, 0, 0, 1, "later", "stars", 1], [1, 5, 0, 0, 0, 1, "later", "block", 4], [1, 0, 3, 0, 1, 1, "later", "draw", 1], [2, 11, 0, 0, 0, 1, "later", "damage", 6], [2, 5, 0, 0, 0, 2, "later", "block", 6], [1, 0, 5, 0, 0, 1, "later", "stars", 2], [1, 6, 0, 0, 0, 1, "charged", "block", 4], [1, 0, 5, 0, 0, 1, "charged", "draw", 1], [2, 12, 0, 0, 0, 1, "charged", "damage", 8], [0, 0, 2, 0, 0, 1, "charged", "stars", 1], [1, 4, 2, 0, 0, 1, "charged", "draw", 1], [2, 7, 0, 0, 0, 2, "charged", "damage", 4], [2, 0, 10, 0, 1, 1, "charged", "stars", 3], [1, 6, 0, 0, 0, 1, "rich", "damage", 4], [1, 0, 6, 0, 0, 1, "rich", "block", 4], [2, 9, 0, 1, 0, 1, "rich", "draw", 2], [1, 5, 0, 0, 0, 1, "rich", "stars", 2], [1, 0, 4, 0, 1, 1, "rich", "block", 5], [2, 6, 0, 0, 0, 2, "rich", "damage", 4], [1, 0, 5, 0, 1, 1, "rich", "stars", 2], [1, 5, 0, 0, 0, 1, "low", "stars", 2], [0, 0, 2, 0, 0, 1, "low", "block", 3], [1, 0, 4, 1, 0, 1, "low", "draw", 1], [1, 3, 0, 0, 0, 2, "low", "damage", 3], [2, 0, 11, 0, 0, 1, "low", "stars", 3], [1, 7, 0, 0, 0, 1, "low", "draw", 2], [2, 10, 0, 0, 0, 1, "low", "stars", 4], [1, 6, 0, 0, 0, 1, "learned", "block", 4], [1, 0, 6, 0, 0, 1, "learned", "stars", 1], [1, 5, 0, 0, 0, 1, "learned", "draw", 1], [0, 0, 2, 0, 0, 1, "learned", "draw", 1], [2, 12, 0, 0, 0, 1, "learned", "damage", 6], [1, 0, 6, 0, 0, 1, "learned", "draw", 2], [2, 8, 4, 0, 0, 1, "learned", "stars", 3], [1, 6, 0, 0, 0, 1, "mastered", "damage", 8], [1, 0, 6, 0, 0, 1, "mastered", "block", 9], [1, 0, 4, 0, 1, 1, "mastered", "draw", 2], [1, 6, 0, 0, 0, 1, "mastered", "stars", 3], [2, 4, 0, 0, 0, 3, "mastered", "damage", 4], [1, 0, 7, 0, 0, 1, "mastered", "stars", 4], [2, 13, 0, 0, 0, 1, "mastered", "block", 15], [1, 7, 0, 0, 0, 1, "dragon", "damage", 4], [1, 0, 6, 0, 0, 1, "dragon", "block", 4], [1, 5, 0, 0, 0, 1, "dragon", "draw", 1], [1, 0, 5, 0, 0, 1, "dragon", "stars", 1], [2, 6, 0, 0, 0, 2, "dragon", "damage", 3], [2, 12, 0, 0, 0, 1, "dragon", "block", 6], [1, 0, 4, 0, 1, 1, "dragon", "block", 5], [1, 7, 0, 0, 0, 1, "dragon", "draw", 2], [3, 25, 0, 0, 0, 1, "dragon", "damage", 12], [2, 0, 13, 0, 0, 1, "dragon", "stars", 2]]
+let deck=[...starter],draft=[],auto=true
+const slot='StarlightGPT.03'
+function snapshot(){
+ return JSON.stringify({version:3,deck,pile,discard,hand,hp,foe,turn,energy,block,stars,last,earned,dragon,xp,auto})
+}
+function restore(raw){
+ const s=JSON.parse(raw)
+ const number=(x,max=1e6)=>Number.isInteger(x)&&x>=0&&x<=max
+ const list=(xs,max)=>Array.isArray(xs)&&xs.every(x=>number(x,max))
+ if(s?.version!==3||![s.deck,s.pile,s.hand,s.discard].every(a=>list(a,169))||
+ s.deck.length!==10||[...s.deck].sort().join()!==[...s.hand,...s.pile,...s.discard].sort().join()||
+ !list(s.xp,3)||s.xp.length!==85||!number(s.hp,72)||!number(s.foe,115)||!number(s.energy,3)||
+ ![s.turn,s.block,s.stars].every(x=>number(x))||![-1,0,1].includes(s.last)||
+ ![s.earned,s.dragon,s.auto].every(x=>typeof x==='boolean'))throw Error('快照无效')
+ ;({deck,pile,discard,hand,hp,foe,turn,energy,block,stars,last,earned,dragon,xp,auto}=s)
+ stopVoice();msg='已恢复战斗';draw()
+ if(typeof window!=='undefined'){el('mode').checked=auto;el('subtitle').textContent='「继续吧。」'}
+}
+function checkpoint(read){
+ try{
+  if(read)restore(localStorage.getItem(slot))
+  else localStorage.setItem(slot,snapshot())
+  el('saved').textContent=read?'已恢复进度':'已保存在当前浏览器'
+ }catch{el('saved').textContent=read?'没有可读取的进度':'浏览器不允许本地保存'}
+}
+function deckName(code){return library[code%85][1]+(code>=85?'+':'')}
+function draftUI(){
+ el('picks').innerHTML=draft.map((i,j)=>'<button onclick="editDeck(-1,'+j+')">'+deckName(i)+' ×</button>').join('')
+ el('size').textContent=draft.length+' / 10'
+ el('apply').disabled=draft.length!==10
+}
+function editDeck(id,j){
+ if(id<0)draft.splice(j,1)
+ else if(draft.length<10)draft.push(id)
+ else{el('size').textContent='已满，请先移除一张';return}
+ draftUI()
+}
+function applyDeck(){
+ if(draft.length!==10)return
+ deck=[...draft];el('collection').close();start()
+}
+function pick(n){
+ while(n-->0&&hand.length<10&&(pile.length||discard.length)){
   if(!pile.length){pile=shuffle(discard);discard=[]}
   hand.push(pile.pop())
  }
- draw()}
-function value(i){return (base[i]+xp[i]*2)*(dragon?2:1)}
-function play(j){if(!energy||hp<=0||foe<=0||hand[j]==null)return
-let i=hand.splice(j,1)[0],t=i%2===0?0:1
-discard.push(i)
-if(i===2||i===3)t=1-t
-if(last>=0&&last!==t&&!earned){stars++;earned=true}
-last=t;energy--;let n=value(i)
-if(t)block+=n;else foe=Math.max(0,foe-n)
-if(i===2)stars+=dragon?2:1
-const learned=xp[i]===2;xp[i]=Math.min(3,xp[i]+1);msg=names[i]+' · '+(t?'格挡 +':'伤害 ')+n+(xp[i]===3?'　已精通':'　下次基础效果 +2');draw();if(!foe)cue('win');else if(learned)cue('learn')}
+}
+function next(){
+ energy=3;block=0;last=-1;earned=dragon=false;discard.push(...hand)
+ hand=[];pick(5);draw()
+}
+function estimate(code){
+ const i=code%85,level=xp[i],first=last===-1,enter=auto&&!dragon&&stars>=4
+ const form=dragon||enter,available=stars-(enter?4:0)
+ let [cost,d,b,g,n,h,condition,stat,bonus]=rules[i]
+ if(code>=85){if(d)d+=h>1?1:3;else if(b)b+=3;else n++}
+ const active={first,later:!first,charged:earned,rich:available>=3,low:available<=1,learned:level>0,mastered:level>=3,dragon:form}[condition]
+ if(active){
+  if(stat==='damage')d+=bonus
+  if(stat==='block')b+=bonus
+  if(stat==='stars')g+=bonus
+  if(stat==='draw')n+=bonus
+ }
+ const repeat=form?2:1,type=d?0:1,charge=!earned&&!first&&type!==last
+ return {cost,damage:d?(d*h+2*level)*repeat:0,guard:b?(b+(d?0:2*level))*repeat:0,
+  stars:g*repeat+Number(charge),cards:n*repeat,charge,enter,type}
+}
+function value(i){const e=estimate(i);return e.damage||e.guard}
+function summary(e){
+ return [e.damage&&'伤害 '+e.damage,e.guard&&'格挡 '+e.guard,e.cards&&'抽牌 '+e.cards,e.stars&&'星辉 +'+e.stars].filter(Boolean).join(' · ')
+}
+function play(j){
+ if(!Number.isInteger(j)||hp<=0||foe<=0||hand[j]==null)return
+ const code=hand[j],i=code%85,e=estimate(code)
+ if(e.cost>energy)return
+ hand.splice(j,1);energy-=e.cost
+ if(e.enter){stars-=4;dragon=true}
+ stars+=e.stars;earned=earned||e.charge;last=e.type
+ block+=e.guard;foe=Math.max(0,foe-e.damage)
+ if(foe)pick(e.cards)
+ discard.push(code)
+ const learned=xp[i]===2
+ xp[i]=Math.min(3,xp[i]+1)
+ msg=deckName(code)+' · '+summary(e)+(e.enter?' · 自动龙化':'')
+ draw()
+ if(!foe)cue('win');else if(e.enter)cue('form');else if(learned)cue('learn')
+}
 function shiftForm(){if(stars>=4&&!dragon&&energy>0){stars-=4;dragon=true;msg='「学会了。现在，跟上我的节奏。」';draw();cue('form')}}
 function end(){if(!hp||!foe)return;let loss=Math.max(0,intent()-block);hp=Math.max(0,hp-loss);turn++;msg='上一回合受到 '+loss+' 点伤害';next();if(loss)cue(hp?'hurt':'lose')}
 function illustration(i){
@@ -168,8 +241,9 @@ function flip(button){
 
 }
 function renderCard(i,j){
- const front=illustration(i)+names[i]+' · 1费<br><b>'+([0,3].includes(i)?'伤害 ':'格挡 ')+(j===undefined?base[i]:value(i))+'</b><br>'+(i===2?'星辉 +'+(j!==undefined&&dragon?2:1)+'<br>':'')+(j===undefined?'基础卡面':'学习 '+xp[i]+'/3')
- if(j!==undefined)return '<button onclick="play('+j+')" '+(energy?'':'disabled')+'>'+front+'</button>'
+ const e=estimate(i)
+ const front=illustration(i%85<4?i%85:e.damage?0:1)+deckName(i)+' · '+e.cost+'费<br><b>'+summary(e)+'</b><br>学习 '+xp[i%85]+'/3'+(e.enter?' · 龙化':'')
+ if(j!==undefined)return '<button title="'+library[i%85][i>=85?5:2]+'" onclick="play('+j+')" '+(energy>=e.cost?'':'disabled')+'>'+front+'</button>'
  return `<div class="slot"><button class="face" aria-pressed="false" aria-label="${names[i]}，双击翻面" onclick="if(event.detail===0)flip(this)" ondblclick="flip(this)"><span class="front">${front}</span><span class="back">${cardBack(i===2||i===3)}</span></button></div>`
 }
 const library=[["卡牌", "星爪", "造成6伤害。本战同名牌每用一次首击+2，最多+6。", "初始", "1", "造成9伤害。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "翼盾", "获得5格挡。本战同名牌每用一次格挡+2，最多+6。", "初始", "1", "获得8格挡。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "观星", "获得3格挡。获得1星辉。本战同名牌每用一次格挡+2，最多+6。", "初始", "1", "获得6格挡。获得1星辉。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "吐息", "造成9伤害。本战同名牌每用一次首击+2，最多+6。", "初始", "1", "造成12伤害。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "星火", "造成3伤害。本战同名牌每用一次首击+2，最多+6。", "普通", "0", "造成6伤害。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "蜕鳞", "获得2格挡。本战同名牌每用一次格挡+2，最多+6。", "普通", "0", "获得5格挡。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "掠空", "造成5伤害。获得3格挡。本战同名牌每用一次首击+2，最多+6。", "普通", "1", "造成8伤害。获得3格挡。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "星屑", "造成4伤害。获得1星辉。本战同名牌每用一次首击+2，最多+6。", "普通", "1", "造成7伤害。获得1星辉。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "研习", "获得4格挡。抽1张牌。本战同名牌每用一次格挡+2，最多+6。", "普通", "1", "获得7格挡。抽1张牌。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "坠星", "造成15伤害。本战同名牌每用一次首击+2，最多+6。", "普通", "2", "造成18伤害。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "双牙", "造成4伤害，共2次。本战同名牌每用一次首击+2，最多+6。", "普通", "1", "造成5伤害，共2次。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "拢翼", "获得13格挡。本战同名牌每用一次格挡+2，最多+6。", "普通", "2", "获得16格挡。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "读心", "造成5伤害。抽1张牌。本战同名牌每用一次首击+2，最多+6。", "普通", "1", "造成8伤害。抽1张牌。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "耳语", "获得1格挡。获得1星辉。本战同名牌每用一次格挡+2，最多+6。", "普通", "0", "获得4格挡。获得1星辉。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "引航", "获得2星辉。抽1张牌。", "罕见", "1", "获得2星辉。抽2张牌。"], ["卡牌", "追光", "造成10伤害。抽2张牌。本战同名牌每用一次首击+2，最多+6。", "罕见", "2", "造成13伤害。抽2张牌。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "天穹", "获得10格挡。获得2星辉。本战同名牌每用一次格挡+2，最多+6。", "罕见", "2", "获得13格挡。获得2星辉。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "冰风暴", "造成5伤害，共3次。本战同名牌每用一次首击+2，最多+6。", "罕见", "2", "造成6伤害，共3次。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "折光", "造成9伤害。获得8格挡。本战同名牌每用一次首击+2，最多+6。", "罕见", "2", "造成12伤害。获得8格挡。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "环轨", "获得7格挡。本战同名牌每用一次格挡+2，最多+6。", "罕见", "1", "获得10格挡。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "洞察", "抽2张牌。", "罕见", "1", "抽3张牌。"], ["卡牌", "超新星", "造成32伤害。本战同名牌每用一次首击+2，最多+6。", "稀有", "3", "造成35伤害。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "月蚀", "造成12伤害。获得6格挡。获得1星辉。本战同名牌每用一次首击+2，最多+6。", "稀有", "2", "造成15伤害。获得6格挡。获得1星辉。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "永恒记忆", "获得9格挡。获得1星辉。抽2张牌。本战同名牌每用一次格挡+2，最多+6。", "稀有", "2", "获得12格挡。获得1星辉。抽2张牌。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "极光", "获得6格挡。获得2星辉。本战同名牌每用一次格挡+2，最多+6。", "稀有", "1", "获得9格挡。获得2星辉。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "伏击", "造成6伤害。本回合首张龙牌：每击伤害+4。本战同名牌每用一次首击+2，最多+6。", "普通", "1", "造成9伤害。本回合首张龙牌：每击伤害+4。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "探路", "造成4伤害。抽1张牌。本回合首张龙牌：星辉+1。本战同名牌每用一次首击+2，最多+6。", "普通", "1", "造成7伤害。抽1张牌。本回合首张龙牌：星辉+1。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "守夜", "获得6格挡。本回合首张龙牌：格挡+4。本战同名牌每用一次格挡+2，最多+6。", "普通", "1", "获得9格挡。本回合首张龙牌：格挡+4。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "晨露", "获得2格挡。本回合首张龙牌：抽牌+1。本战同名牌每用一次格挡+2，最多+6。", "罕见", "0", "获得5格挡。本回合首张龙牌：抽牌+1。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "振翅", "造成8伤害。获得6格挡。本回合首张龙牌：星辉+2。本战同名牌每用一次首击+2，最多+6。", "罕见", "2", "造成11伤害。获得6格挡。本回合首张龙牌：星辉+2。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "星芒短刃", "造成3伤害，共2次。本回合首张龙牌：每击伤害+2。本战同名牌每用一次首击+2，最多+6。", "罕见", "1", "造成4伤害，共2次。本回合首张龙牌：每击伤害+2。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "冬至", "获得12格挡。本回合首张龙牌：抽牌+2。本战同名牌每用一次格挡+2，最多+6。", "稀有", "2", "获得15格挡。本回合首张龙牌：抽牌+2。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "初醒", "造成7伤害。本回合首张龙牌：抽牌+2。本战同名牌每用一次首击+2，最多+6。", "稀有", "1", "造成10伤害。本回合首张龙牌：抽牌+2。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "余烬", "造成3伤害。本回合已打过龙牌：每击伤害+2。本战同名牌每用一次首击+2，最多+6。", "普通", "0", "造成6伤害。本回合已打过龙牌：每击伤害+2。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "薄暮", "获得5格挡。本回合已打过龙牌：星辉+1。本战同名牌每用一次格挡+2，最多+6。", "普通", "1", "获得8格挡。本回合已打过龙牌：星辉+1。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "余晖", "造成5伤害。本回合已打过龙牌：格挡+4。本战同名牌每用一次首击+2，最多+6。", "普通", "1", "造成8伤害。本回合已打过龙牌：格挡+4。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "回声", "获得3格挡。抽1张牌。本回合已打过龙牌：抽牌+1。本战同名牌每用一次格挡+2，最多+6。", "罕见", "1", "获得6格挡。抽1张牌。本回合已打过龙牌：抽牌+1。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "尾扫", "造成11伤害。本回合已打过龙牌：每击伤害+6。本战同名牌每用一次首击+2，最多+6。", "罕见", "2", "造成14伤害。本回合已打过龙牌：每击伤害+6。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "流瀑", "造成5伤害，共2次。本回合已打过龙牌：格挡+6。本战同名牌每用一次首击+2，最多+6。", "罕见", "2", "造成6伤害，共2次。本回合已打过龙牌：格挡+6。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "月升", "获得5格挡。本回合已打过龙牌：星辉+2。本战同名牌每用一次格挡+2，最多+6。", "稀有", "1", "获得8格挡。本回合已打过龙牌：星辉+2。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "蜃景", "造成6伤害。本回合已触发攻防切换：格挡+4。本战同名牌每用一次首击+2，最多+6。", "普通", "1", "造成9伤害。本回合已触发攻防切换：格挡+4。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "涟漪", "获得5格挡。本回合已触发攻防切换：抽牌+1。本战同名牌每用一次格挡+2，最多+6。", "普通", "1", "获得8格挡。本回合已触发攻防切换：抽牌+1。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "日冕", "造成12伤害。本回合已触发攻防切换：每击伤害+8。本战同名牌每用一次首击+2，最多+6。", "罕见", "2", "造成15伤害。本回合已触发攻防切换：每击伤害+8。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "银丝", "获得2格挡。本回合已触发攻防切换：星辉+1。本战同名牌每用一次格挡+2，最多+6。", "罕见", "0", "获得5格挡。本回合已触发攻防切换：星辉+1。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "和弦", "造成4伤害。获得2格挡。本回合已触发攻防切换：抽牌+1。本战同名牌每用一次首击+2，最多+6。", "罕见", "1", "造成7伤害。获得2格挡。本回合已触发攻防切换：抽牌+1。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "天顶", "造成7伤害，共2次。本回合已触发攻防切换：每击伤害+4。本战同名牌每用一次首击+2，最多+6。", "稀有", "2", "造成8伤害，共2次。本回合已触发攻防切换：每击伤害+4。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "星河交汇", "获得10格挡。抽1张牌。本回合已触发攻防切换：星辉+3。本战同名牌每用一次格挡+2，最多+6。", "稀有", "2", "获得13格挡。抽1张牌。本回合已触发攻防切换：星辉+3。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "碎星", "造成6伤害。龙化扣费后仍有至少3星辉：每击伤害+4。本战同名牌每用一次首击+2，最多+6。", "普通", "1", "造成9伤害。龙化扣费后仍有至少3星辉：每击伤害+4。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "盘尾", "获得6格挡。龙化扣费后仍有至少3星辉：格挡+4。本战同名牌每用一次格挡+2，最多+6。", "普通", "1", "获得9格挡。龙化扣费后仍有至少3星辉：格挡+4。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "星潮", "造成9伤害。获得1星辉。龙化扣费后仍有至少3星辉：抽牌+2。本战同名牌每用一次首击+2，最多+6。", "罕见", "2", "造成12伤害。获得1星辉。龙化扣费后仍有至少3星辉：抽牌+2。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "地平线", "造成5伤害。龙化扣费后仍有至少3星辉：星辉+2。本战同名牌每用一次首击+2，最多+6。", "罕见", "1", "造成8伤害。龙化扣费后仍有至少3星辉：星辉+2。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "琉璃", "获得4格挡。抽1张牌。龙化扣费后仍有至少3星辉：格挡+5。本战同名牌每用一次格挡+2，最多+6。", "罕见", "1", "获得7格挡。抽1张牌。龙化扣费后仍有至少3星辉：格挡+5。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "双星轨", "造成6伤害，共2次。龙化扣费后仍有至少3星辉：每击伤害+4。本战同名牌每用一次首击+2，最多+6。", "稀有", "2", "造成7伤害，共2次。龙化扣费后仍有至少3星辉：每击伤害+4。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "安眠曲", "获得5格挡。抽1张牌。龙化扣费后仍有至少3星辉：星辉+2。本战同名牌每用一次格挡+2，最多+6。", "稀有", "1", "获得8格挡。抽1张牌。龙化扣费后仍有至少3星辉：星辉+2。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "引火", "造成5伤害。当前至多1星辉：星辉+2。本战同名牌每用一次首击+2，最多+6。", "普通", "1", "造成8伤害。当前至多1星辉：星辉+2。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "空壳", "获得2格挡。当前至多1星辉：格挡+3。本战同名牌每用一次格挡+2，最多+6。", "普通", "0", "获得5格挡。当前至多1星辉：格挡+3。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "许愿", "获得4格挡。获得1星辉。当前至多1星辉：抽牌+1。本战同名牌每用一次格挡+2，最多+6。", "普通", "1", "获得7格挡。获得1星辉。当前至多1星辉：抽牌+1。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "冰针", "造成3伤害，共2次。当前至多1星辉：每击伤害+3。本战同名牌每用一次首击+2，最多+6。", "罕见", "1", "造成4伤害，共2次。当前至多1星辉：每击伤害+3。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "极夜", "获得11格挡。当前至多1星辉：星辉+3。本战同名牌每用一次格挡+2，最多+6。", "罕见", "2", "获得14格挡。当前至多1星辉：星辉+3。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "星脉", "造成7伤害。当前至多1星辉：抽牌+2。本战同名牌每用一次首击+2，最多+6。", "稀有", "1", "造成10伤害。当前至多1星辉：抽牌+2。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "重燃", "造成10伤害。当前至多1星辉：星辉+4。本战同名牌每用一次首击+2，最多+6。", "稀有", "2", "造成13伤害。当前至多1星辉：星辉+4。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "描摹", "造成6伤害。本战已用过此牌：格挡+4。本战同名牌每用一次首击+2，最多+6。", "普通", "1", "造成9伤害。本战已用过此牌：格挡+4。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "幼鳞", "获得6格挡。本战已用过此牌：星辉+1。本战同名牌每用一次格挡+2，最多+6。", "普通", "1", "获得9格挡。本战已用过此牌：星辉+1。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "演练", "造成5伤害。本战已用过此牌：抽牌+1。本战同名牌每用一次首击+2，最多+6。", "普通", "1", "造成8伤害。本战已用过此牌：抽牌+1。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "手稿", "获得2格挡。本战已用过此牌：抽牌+1。本战同名牌每用一次格挡+2，最多+6。", "罕见", "0", "获得5格挡。本战已用过此牌：抽牌+1。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "谜面", "造成12伤害。本战已用过此牌：每击伤害+6。本战同名牌每用一次首击+2，最多+6。", "罕见", "2", "造成15伤害。本战已用过此牌：每击伤害+6。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "记忆之翼", "获得6格挡。本战已用过此牌：抽牌+2。本战同名牌每用一次格挡+2，最多+6。", "稀有", "1", "获得9格挡。本战已用过此牌：抽牌+2。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "对位", "造成8伤害。获得4格挡。本战已用过此牌：星辉+3。本战同名牌每用一次首击+2，最多+6。", "稀有", "2", "造成11伤害。获得4格挡。本战已用过此牌：星辉+3。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "铭刻", "造成6伤害。本战此前已用过此牌3次：每击伤害+8。本战同名牌每用一次首击+2，最多+6。", "普通", "1", "造成9伤害。本战此前已用过此牌3次：每击伤害+8。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "结晶", "获得6格挡。本战此前已用过此牌3次：格挡+9。本战同名牌每用一次格挡+2，最多+6。", "普通", "1", "获得9格挡。本战此前已用过此牌3次：格挡+9。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "古卷", "获得4格挡。抽1张牌。本战此前已用过此牌3次：抽牌+2。本战同名牌每用一次格挡+2，最多+6。", "罕见", "1", "获得7格挡。抽1张牌。本战此前已用过此牌3次：抽牌+2。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "传承", "造成6伤害。本战此前已用过此牌3次：星辉+3。本战同名牌每用一次首击+2，最多+6。", "罕见", "1", "造成9伤害。本战此前已用过此牌3次：星辉+3。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "流星雨", "造成4伤害，共3次。本战此前已用过此牌3次：每击伤害+4。本战同名牌每用一次首击+2，最多+6。", "罕见", "2", "造成5伤害，共3次。本战此前已用过此牌3次：每击伤害+4。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "千年智慧", "获得7格挡。本战此前已用过此牌3次：星辉+4。本战同名牌每用一次格挡+2，最多+6。", "稀有", "1", "获得10格挡。本战此前已用过此牌3次：星辉+4。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "龙誓", "造成13伤害。本战此前已用过此牌3次：格挡+15。本战同名牌每用一次首击+2，最多+6。", "稀有", "2", "造成16伤害。本战此前已用过此牌3次：格挡+15。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "龙焰", "造成7伤害。龙化中：每击伤害+4。本战同名牌每用一次首击+2，最多+6。", "普通", "1", "造成10伤害。龙化中：每击伤害+4。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "龙脊", "获得6格挡。龙化中：格挡+4。本战同名牌每用一次格挡+2，最多+6。", "普通", "1", "获得9格挡。龙化中：格挡+4。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "咆哮", "造成5伤害。龙化中：抽牌+1。本战同名牌每用一次首击+2，最多+6。", "普通", "1", "造成8伤害。龙化中：抽牌+1。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "光轮", "获得5格挡。龙化中：星辉+1。本战同名牌每用一次格挡+2，最多+6。", "罕见", "1", "获得8格挡。龙化中：星辉+1。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "霜牙", "造成6伤害，共2次。龙化中：每击伤害+3。本战同名牌每用一次首击+2，最多+6。", "罕见", "2", "造成7伤害，共2次。龙化中：每击伤害+3。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "苍穹风暴", "造成12伤害。龙化中：格挡+6。本战同名牌每用一次首击+2，最多+6。", "罕见", "2", "造成15伤害。龙化中：格挡+6。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "辉光", "获得4格挡。抽1张牌。龙化中：格挡+5。本战同名牌每用一次格挡+2，最多+6。", "罕见", "1", "获得7格挡。抽1张牌。龙化中：格挡+5。本战同名牌每用一次格挡+2，最多+6。"], ["卡牌", "飞升", "造成7伤害。龙化中：抽牌+2。本战同名牌每用一次首击+2，最多+6。", "稀有", "1", "造成10伤害。龙化中：抽牌+2。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "星之裁决", "造成25伤害。龙化中：每击伤害+12。本战同名牌每用一次首击+2，最多+6。", "稀有", "3", "造成28伤害。龙化中：每击伤害+12。本战同名牌每用一次首击+2，最多+6。"], ["卡牌", "星辉圣域", "获得13格挡。龙化中：星辉+2。本战同名牌每用一次格挡+2，最多+6。", "稀有", "2", "获得16格挡。龙化中：星辉+2。本战同名牌每用一次格挡+2，最多+6。"], ["遗物", "星核", "初始2星辉。每回合首次切换龙牌攻防得1星辉。出龙牌前满4星辉时自动消耗4点，本回合龙牌结算两次。"], ["遗物", "初牙", "每回合首张龙牌若为攻击，每击伤害+3。"], ["遗物", "护心鳞", "每回合首张龙牌若有基础格挡，格挡+3。"], ["遗物", "星罗盘", "每回合首张龙牌额外获得1星辉。"], ["遗物", "棱镜", "自带星辉的龙牌额外获得2格挡。"], ["遗物", "银爪", "多段龙牌每击伤害+1。"], ["遗物", "龙族典籍", "精通龙牌额外获得3格挡。"], ["遗物", "月羽笔", "精通龙牌每击伤害+4。"], ["遗物", "夜幕披肩", "龙化时龙牌额外获得2格挡。"], ["遗物", "星冠", "龙化时龙牌每击伤害+2。"], ["遗物", "晶透镜", "有抽牌效果的龙牌额外获得2格挡。"], ["遗物", "星空图", "每回合首张龙牌额外抽1张牌。"], ["药水", "月雾", "目标获得12格挡。"], ["药水", "破晓", "目标获得6格挡。抽2张牌。"], ["药水", "星泉", "目标获得12格挡。抽3张牌。"]]
@@ -177,17 +251,19 @@ function browse(){
  const query=el('query').value.trim(), plus=el('plus').checked
  const rows=library.filter(r=>r[0]===el('kind').value && r.join(' ').includes(query))
  el('count').textContent=rows.length+' 项'
- el('catalog').innerHTML=rows.map(([kind,name,desc,tier,cost,up])=>{
+ el('catalog').innerHTML=rows.map(row=>{
+  const [kind,name,desc,tier,cost,up]=row
   if(kind!=='卡牌')return `<section><b>${name}</b><br>${desc}</section>`
   const animated=tier==='稀有'||name==='观星'||name==='吐息'
-  return `<div class="slot"><button class="face" aria-pressed="false" aria-label="${name}，双击翻面" onclick="if(event.detail===0)flip(this)" ondblclick="flip(this)"><span class="front"><em>✧ ${tier} · ${cost}费</em><b>${name}${plus?'+':''}</b>${plus?up:desc}</span><span class="back">${cardBack(animated)}</span></button></div>`
+  return `<div class="slot"><button class="face" aria-pressed="false" aria-label="${name}，双击翻面" onclick="if(event.detail===0)flip(this)" ondblclick="flip(this)"><span class="front"><em>✧ ${tier} · ${cost}费</em><b>${name}${plus?'+':''}</b>${plus?up:desc}</span><span class="back">${cardBack(animated)}</span></button><button class="add" onclick="editDeck(${library.indexOf(row)+(plus?85:0)})">加入牌组</button></div>`
  }).join('')
 }
 function openCollection(){
+ draft=[...deck];draftUI()
  browse()
  el('collection').showModal()
 }
 function draw(){let done=!foe||!hp
-document.getElementById('ui').innerHTML='<section>第 '+(turn+1)+' 回合　◆　守塔石像　'+foe+' / 115　<strong>将攻击 '+intent()+'</strong><br>GPT　生命 '+hp+' / 42　格挡 '+block+'<br><b>能量 '+energy+' / 3　✧ 星辉 '+stars+(dragon?'　龙化中':'')+'</b>　'+(earned?'星核已触发':last==-1?'星核就绪':last?'打攻击牌可充能':'打技能牌可充能')+'<br>抽牌堆 '+pile.length+'　手牌 '+hand.length+'　弃牌堆 '+discard.length+'</section><p>'+(!foe?'胜利！「这招，我记住了。」':!hp?'挑战失败，试试在重击前龙化。':msg)+'</p>'+(done?'':'<article>'+hand.map(renderCard).join('')+'</article>')+'<footer>'+(done?'':'<button onclick="shiftForm()" '+(stars<4||dragon||!energy?'disabled':'')+'>龙化 · 4 ✧</button><button onclick="end()">结束回合</button>')+'<button onclick="start()">重新挑战</button></footer>'}
+document.getElementById('ui').innerHTML='<section>第 '+(turn+1)+' 回合　◆　守塔石像　'+foe+' / 115　<strong>将攻击 '+intent()+'</strong><br>GPT　生命 '+hp+' / 72　格挡 '+block+'<br><b>能量 '+energy+' / 3　✧ 星辉 '+stars+(dragon?'　龙化中':'')+'</b>　'+(earned?'星核已触发':last==-1?'星核就绪':last?'打攻击牌可充能':'打技能牌可充能')+'<br>抽牌堆 '+pile.length+'　手牌 '+hand.length+'　弃牌堆 '+discard.length+'</section><p>'+(!foe?'胜利！「这招，我记住了。」':!hp?'挑战失败，试试在重击前龙化。':msg)+'</p>'+(done?'':'<article>'+hand.map(renderCard).join('')+'</article>')+'<footer>'+(done?'':'<button onclick="shiftForm()" '+(stars<4||dragon||!energy?'disabled':'')+'>龙化 · 4 ✧</button><button onclick="end()">结束回合</button>')+'<button onclick="start()">重新挑战</button></footer>'}
 start()
 </script></html>
