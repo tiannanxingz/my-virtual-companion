@@ -37,3 +37,18 @@ xp[0]=2;play(0);foe=1;play(0)
 start();hp=1;end()
 `,{events,document:{getElementById:()=>({})}})
 assert.deepEqual(events,['form','hurt','learn','win','lose'])
+const elements={kind:{value:'卡牌'},query:{value:''},plus:{checked:false},catalog:{},count:{}}
+require('node:vm').runInNewContext(html.split('<script>')[1].split('</script>')[0]+`
+assert.equal(library.length,100)
+assert.equal(new Set(library.map(r=>r[1])).size,100)
+for(const r of library.filter(r=>r[0]==='卡牌')){
+ assert.notEqual(r[2],r[5]);assert.ok(!r[5].includes('{'))
+}
+browse();assert.equal(el('count').textContent,'85 项')
+el('query').value='星爪';el('plus').checked=true;browse()
+assert.ok(el('catalog').innerHTML.includes('造成9伤害'))
+el('query').value='';el('kind').value='遗物';browse()
+assert.equal(el('count').textContent,'12 项')
+el('kind').value='药水';browse();assert.equal(el('count').textContent,'3 项')
+`,{assert,document:{getElementById:key=>elements[key]||{}}})
+console.log('Full collection OK')

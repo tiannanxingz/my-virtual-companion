@@ -1,0 +1,12 @@
+Starcore 星核 Starter 初始2星辉。每回合首次切换龙牌攻防得1星辉。出龙牌前满4星辉时自动消耗4点，本回合龙牌结算两次。 Start_with_2_stars._First_attack/skill_switch_each_turn_grants_1._At_4_spend_4_before_a_dragon_card_to_double_dragon_cards_this_turn.
+Fang 初牙 Common 每回合首张龙牌若为攻击，每击伤害+3。 First_dragon_card_each_turn_if_attack:_+3_damage_per_hit.
+Scale 护心鳞 Common 每回合首张龙牌若有基础格挡，格挡+3。 First_dragon_card_each_turn_with_printed_block_if_played_first:_+3_block.
+Compass 星罗盘 Rare 每回合首张龙牌额外获得1星辉。 First_dragon_card_per_turn_grants_1_extra_star.
+Prism 棱镜 Common 自带星辉的龙牌额外获得2格挡。 Star_generators_grant_2_extra_block.
+Talon 银爪 Uncommon 多段龙牌每击伤害+1。 Multi-hit_dragon_cards_deal_1_more_per_hit.
+Archive 龙族典籍 Uncommon 精通龙牌额外获得3格挡。 Mastered_dragon_cards_grant_3_block.
+Quill 月羽笔 Rare 精通龙牌每击伤害+4。 Mastered_dragon_attacks_deal_4_more_per_hit.
+Mantle 夜幕披肩 Uncommon 龙化时龙牌额外获得2格挡。 Dragon_form_grants_2_extra_block_per_dragon_card.
+Crown 星冠 Rare 龙化时龙牌每击伤害+2。 Dragon_form_attacks_gain_2_damage_per_hit.
+Lens 晶透镜 Common 有抽牌效果的龙牌额外获得2格挡。 Dragon_cards_with_draw_grant_2_extra_block.
+Atlas 星空图 Rare 每回合首张龙牌额外抽1张牌。 First_dragon_card_each_turn_draws_an_extra_card.

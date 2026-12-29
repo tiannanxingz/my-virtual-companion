@@ -59,8 +59,7 @@ def main():
     if out.exists():
         raise SystemExit('LocalCharacter already exists. No overwrite.')
     print(dotnet('new','install',PACKAGE+'@'+VERSION))
-    template=character_id(dotnet('new','list'))
-    print(dotnet('new',template,'-n','StarlightDragon','-o',str(out),'--no-update-check'))
-    print('Generated template only. Combat integration pending.')
+    from assemble import generate
+    generate(out)
 if __name__=='__main__':
     main()
