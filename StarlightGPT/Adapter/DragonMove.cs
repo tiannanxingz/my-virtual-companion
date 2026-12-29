@@ -66,7 +66,7 @@ public abstract class DragonMove(int cost, CardRarity rarity, int damage, int gu
             if(stat=="draw") n+=amount;
         }
         if(d>0 && first && Has<Fang>()) d+=3;
-        if(b>0 && first && Has<Scale>()) b+=3;
+        if(guard>0 && first && Has<Scale>()) b+=3;
         if(first && Has<Compass>()) g++;
         if(gain>0 && Has<Prism>()) b+=2;
         if(hits>1 && Has<Talon>()) d++;

@@ -71,3 +71,21 @@ deck=Array(10).fill(20);start();play(0)
 assert.equal(hand.length,6)
 `,{assert,document:{getElementById:()=>({})}})
 console.log('170 variants and save/restore OK')
+require('node:vm').runInNewContext(html.split('<script>')[1].split('</script>')[0]+`
+start();relics=['Fang','Talon','Compass','Atlas']
+assert.equal(estimate(10).damage,16);assert.equal(estimate(10).stars,1);assert.equal(estimate(10).cards,1)
+last=0;assert.equal(estimate(10).damage,10);assert.equal(estimate(10).cards,0)
+start();relics=['Scale','Prism','Lens']
+assert.equal(estimate(2).guard,8);assert.equal(estimate(8).guard,9)
+start();relics=['Archive','Quill','Mantle','Crown'];stars=4;xp[0]=3
+assert.equal(estimate(0).damage,36);assert.equal(estimate(0).guard,10)
+play(0);assert.equal(dragon,true);end();assert.equal(dragon,false)
+start();drink(1);assert.equal(hand.length,7);assert.equal(block,6)
+const save=snapshot();drink(1);assert.equal(snapshot(),save);drink(2);drink(0)
+assert.equal(block,30);assert.equal(hand.length,10);assert.equal(stock.length,0)
+restore(save);assert.equal(stock.length,2);assert.equal(relics.length,4)
+assert.throws(()=>restore(save.replace('"stock":[0,2]','"stock":[0,0]')))
+assert.equal(snapshot(),save)
+assert.ok(rules.every(([cost,d,b,g,n,h,c,s])=>cost>0||(!n&&(s!=='draw'||c==='first'))))
+`,{assert,document:{getElementById:()=>({})}})
+console.log('Relics, potions, form expiry, zero-cost draws OK')

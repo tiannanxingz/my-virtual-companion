@@ -1,5 +1,5 @@
 import json, tempfile
-from assemble import ROOT,MOD,generate,Path
+from assemble import ROOT,MOD,generate,Path,POTIONS
 def build():
     with tempfile.TemporaryDirectory() as folder:
         out=Path(folder)/MOD
@@ -26,6 +26,10 @@ def build():
                 else:entries.append([label,title,desc])
         html=ROOT/'StarlightGPT.html'
         src=html.read_text(encoding='utf8')
+        gear={k:v for k,v,*_ in (r.split() for r in (ROOT/'relics.tsv').read_text(encoding='utf8').splitlines())}
+        for field,obj in [('gear',gear),('potions',[[title,b,n] for _,title,_,b,n in POTIONS])]:
+            start=src.index('const '+field+'=')
+            src=src[:start]+'const '+field+'='+json.dumps(obj,ensure_ascii=False)+src[src.index('\n',start):]
         begin=src.index('const rules=')
         src=src[:begin]+'const rules='+json.dumps(rules)+src[src.index('\n',begin):]
         begin=src.index('const library=');end=src.index('\n',begin)
