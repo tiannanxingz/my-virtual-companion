@@ -53,10 +53,13 @@ dialog{background:#18152d;color:white;width:min(760px,90vw);border:1px solid #97
 <g class="w"><use class="fold" href="#wingShape"/></g><g transform="translate(300 0) scale(-1 1)"><g class="w"><use class="fold" href="#wingShape"/></g></g>
 <g class="aura" stroke="#ffe9a6" fill="none"><circle cx="150" cy="55" r="43" stroke-dasharray="3 6"/><path d="M122 42L112 9L139 32M178 42L188 9L161 32" fill="#fff2c4"/><path d="M150 5L163 39L202 55L163 70L150 104L137 70L98 55L137 39Z"/></g><g class="gem"><circle cx="150" cy="58" r="26" fill="#282046" stroke="#cfbafa"/><path fill="#c2ffff" d="M150 17L157 51L180 58L157 65L150 99L143 65L120 58L143 51Z"/></g></svg>
 <div id="formLabel"></div><div id="subtitle" aria-live="polite">「让我先看看它的出招。」</div>
-<select id="voices" aria-label="本机中文声音" style="max-width:100%"></select>
+<h3>真人配音 · 本地录制</h3><p id="prompt"></p>
+<button id="record" onclick="recordLine()">开始录音</button>
+<label>导入原声 <input id="import" type="file" accept="audio/*" style="max-width:100%"></label>
+<p>录音只保留在本页，刷新前请逐条下载。<a id="download" style="color:#b6f2ff" hidden>下载本句 WAV</a></p>
 <select id="scene" aria-label="试听事件"></select>
 <button onclick="preview()">试听与预览</button>
-<label><input type="checkbox" id="speech" onchange="if(!this.checked)stopVoice()">战斗语音</label>
+<label><input type="checkbox" id="speech" checked onchange="if(!this.checked)stopVoice()">战斗语音</label>
 <div id="statusText" role="status"></div></section>
 <div id="ui"></div><label><input id="mode" type="checkbox" checked onchange="auto=this.checked;draw()"> 满 4 星辉自动龙化（下一张牌前触发）</label><div><button onclick="checkpoint(false)">保存进度</button> <button onclick="checkpoint(true)">读取进度</button> <span id="saved" role="status"></span></div>
 <p>✧ 星核　每回合首次在攻击与技能之间切换，获得 1 星辉。每回合重新计算。</p>
@@ -64,32 +67,90 @@ dialog{background:#18152d;color:white;width:min(760px,90vw);border:1px solid #97
 <p>✧ 龙化　消耗 4 星辉，本回合接下来的每张牌额外结算一次。额外结算不增加经验。</p>
 <script>
 const lines={
- potion:['药水','正好，补给到了。'],
- learn:['精通','原来如此，这一招我记住了。'],
- form:['龙化','星辉，回应我。展翼！'],
- win:['胜利','赢了！走吧，下一层见。'],
- hurt:['受伤','没事，我还能继续。'],
- lose:['战败','下次，我会记得这一招。']
+ form:['龙化','退后一点……我来。','先低声提醒同伴，停半拍，最后两个字稳稳落下。'],
+ learn:['精通','哦，原来是这样。','刚想通，带一点笑意。'],
+ hurt:['受伤','嘶……没事。','短促吸气，后半句轻些。'],
+ potion:['药水','嗯，好多了。','轻轻呼出一口气。'],
+ win:['胜利','走吧。下一层，我带路。','放松下来，像在招呼身边的人。'],
+ lose:['战败','抱歉……这次，没能护住你。','气息渐弱，留一点尾音。']
 }
 const el=id=>document.getElementById(id)
 let currentVoice, effects=[], lastLine=-Infinity
+const clips=new Map()
+let recording=null,busy=false
 function stopVoice(){
+ currentVoice?.pause()
  currentVoice=null
- globalThis.speechSynthesis?.cancel()
+}
+function note(text){el('statusText').textContent=text}
+function choose(){
+ const k=el('scene').value,v=clips.get(k)
+ el('prompt').textContent='「'+lines[k][1]+'」 '+lines[k][2]
+ el('download').hidden=!v
+ if(v){el('download').href=v;el('download').download=k+'.wav'}
+ note(v?'已载入原声':'暂无录音，播放时仅显示字幕和动作。')
 }
 function initVoices(){
  if(typeof window==='undefined')return
  for(const [key,[label]] of Object.entries(lines))el('scene').add(new Option(label,key))
- const synth=window.speechSynthesis
- if(!synth){el('statusText').textContent='浏览器不支持朗读，仅显示字幕。';return}
- function refresh(){
-  const list=el('voices'),old=list.value
-  const voices=synth.getVoices().filter(v=>v.localService&&/^(zh|cmn)/i.test(v.lang)).sort((a,b)=>Number(/CN/i.test(b.lang))-Number(/CN/i.test(a.lang)))
-  list.replaceChildren(...voices.map(v=>new Option(v.name,v.voiceURI)))
-  if(voices.some(v=>v.voiceURI===old))list.value=old
-  el('statusText').textContent=voices.length?'使用本机中文声音':'未找到本机中文音色，仅显示字幕。'
+ el('scene').onchange=()=>{stopVoice();choose()}
+ el('import').onchange=async e=>{
+  const file=e.target.files[0];e.target.value=''
+  if(file)await installVoice(el('scene').value,file)
  }
- synth.addEventListener('voiceschanged',refresh);refresh()
+ choose()
+}
+function wav(buffer){
+ const count=buffer.length, data=new ArrayBuffer(44+count*2),view=new DataView(data)
+ function label(i,s){for(const c of s)view.setUint8(i++,c.charCodeAt(0))}
+ const u16=(i,x)=>view.setUint16(i,x,true),u32=(i,x)=>view.setUint32(i,x,true)
+ label(0,'RIFF');u32(4,36+count*2);label(8,'WAVEfmt ');u32(16,16);u16(20,1);u16(22,1)
+ u32(24,buffer.sampleRate);u32(28,buffer.sampleRate*2);u16(32,2);u16(34,16);label(36,'data');u32(40,count*2)
+ const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i))
+ for(let j=0;j<count;j++){
+  let v=0
+  for(const c of channels)v+=c[j]/channels.length
+  view.setInt16(44+2*j,Math.max(-1,Math.min(1,v))*32767,true)
+ }
+ return new Blob([data],{type:'audio/wav'})
+}
+async function installVoice(k,blob){
+ if(busy||recording)return
+ busy=true;let ctx
+ try{
+  if(blob.size>12000000)throw Error()
+  ctx=new AudioContext()
+  const decoded=await ctx.decodeAudioData(await blob.arrayBuffer())
+  if(decoded.duration>20||decoded.duration<.1)throw Error()
+  const url=URL.createObjectURL(wav(decoded))
+  stopVoice()
+  if(clips.has(k))URL.revokeObjectURL(clips.get(k))
+  clips.set(k,url);choose()
+  note(lines[k][0]+'已载入。请试听并下载保存，刷新页面会清空录音。')
+ }catch{note('无法读取，请使用 0.1 至 20 秒、12 MB 以内的音频。')}
+ finally{busy=false;ctx?.close()}
+}
+async function recordLine(){
+ if(recording){if(recording.state==='recording')recording.stop();return}
+ if(busy)return
+ let stream
+ const k=el('scene').value
+ busy=true
+ try{
+  stopVoice()
+  stream=await navigator.mediaDevices.getUserMedia({audio:true})
+  const rec=new MediaRecorder(stream),parts=[]
+  const timer=setTimeout(()=>{if(rec.state==='recording')rec.stop()},15000)
+  rec.ondataavailable=e=>parts.push(e.data)
+  rec.onstop=()=>{
+   clearTimeout(timer);stream.getTracks().forEach(t=>t.stop())
+   recording=null;el('record').textContent='开始录音';el('scene').disabled=false
+   installVoice(k,new Blob(parts,{type:rec.mimeType}))
+  }
+  rec.start();recording=rec;el('record').textContent='停止录音';el('scene').disabled=true
+  note('正在录制，15 秒后自动停止。')
+ }catch{stream?.getTracks().forEach(t=>t.stop());note('未能启用麦克风，可以用手机录音机录好再导入。')}
+ finally{busy=false}
 }
 let previewTimer
 function preview(){
@@ -120,13 +181,12 @@ function cue(key,manual=false){
  }
  stopVoice()
  if(!manual&&!el('speech').checked)return
- const synth=window.speechSynthesis
- const voice=synth?.getVoices().find(v=>v.localService&&v.voiceURI===el('voices').value)
- if(!voice)return
- const u=currentVoice=new SpeechSynthesisUtterance(text)
- u.voice=voice;u.lang=voice.lang;u.rate=key==='form'?.9:1;u.pitch=key==='form'?.94:1.06
- u.onerror=()=>{if(currentVoice===u)el('statusText').textContent='朗读失败，请切换本机中文声音。'}
- synth.speak(u)
+ if(recording||busy)return
+ const src=clips.get(key)
+ if(!src){if(manual)note('这句还没有真人录音，当前仅预览动作。');return}
+ const audio=currentVoice=new Audio(src)
+ audio.play().catch(()=>note('播放失败，请点击试听或重新导入。'))
+
 }
 initVoices()
 let hp,foe,turn,energy,block,stars,last,earned,dragon,xp,hand,msg

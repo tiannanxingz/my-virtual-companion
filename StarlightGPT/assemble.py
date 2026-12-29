@@ -87,6 +87,11 @@ def render(out):
     original=original[:begin]+body+'\n    '+original[end:]
     hero.write_text(original.replace('BurningBlood','global::StarlightDragon.StarlightDragonCode.Relics.Starcore').replace('=> 70;', '=> 72;').replace('ffffff','cdbaff'),encoding='utf8')
     for path in [*sorted((ROOT/'Core').glob('*.cs')),*sorted((ROOT/'Adapter').glob('*.cs'))]:shutil.copy(path,src/path.name)
+    for key in ('form','learn'):
+        clip=ROOT/'Voice'/(key+'.wav')
+        if clip.is_file():
+            (data/'voice').mkdir(exist_ok=True)
+            shutil.copyfile(clip,data/'voice'/clip.name)
     manifest=out/(MOD+'.json')
     m=json.loads(manifest.read_text(encoding='utf-8-sig'))
     m.update(name='星辉之龙 · GPT',version='v0.4.0',description='Starlight Dragon | 学习、星辉与龙化')

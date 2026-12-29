@@ -6,7 +6,7 @@ namespace StarlightDragon.StarlightDragonCode.Cards;
 internal static class StarCue
 {
     static Label? current;
-    static ulong lastLine;
+    static AudioStreamPlayer? player;
     public static void Show(int stars,bool transformed,bool mastered,bool dragon)
     {
         try { Callable.From(()=>Render(stars,transformed,mastered,dragon)).CallDeferred(); }
@@ -19,7 +19,7 @@ internal static class StarCue
         {
             if(Engine.GetMainLoop() is not SceneTree tree || tree.CurrentScene is not {} scene) return;
             if(GodotObject.IsInstanceValid(current)) current!.QueueFree();
-            string line=transformed?"星辉，回应我。展翼！":mastered?"这一招，我记住了。":"";
+            string line=transformed?"退后一点……我来。":mastered?"哦，原来是这样。":"";
             var label=new Label {
                 Text=$"✧ 星辉 {stars}  {(dragon?"龙化中":"")}  {line}",
                 MouseFilter=Control.MouseFilterEnum.Ignore, ZIndex=300,
@@ -39,12 +39,16 @@ internal static class StarCue
             tween.TweenInterval(line.Length>0?1.8:0.7);
             tween.TweenProperty(label,"modulate:a",0f,0.26);
             tween.TweenCallback(Callable.From(label.QueueFree));
-            if(line.Length==0 || Time.GetTicksMsec()<lastLine+3500 ||
-               !ProjectSettings.GetSetting("audio/general/text_to_speech",false).AsBool()) return;
-            var voices=DisplayServer.TtsGetVoicesForLanguage("zh");
-            if(voices.Length==0 || DisplayServer.TtsIsSpeaking()) return;
-            lastLine=Time.GetTicksMsec();
-            DisplayServer.TtsSpeak(line,voices[0],75);
+            if(line.Length==0) return;
+            var key=transformed?"form":"learn";
+            var path=$"res://StarlightDragon/voice/{key}.wav";
+            if(!ResourceLoader.Exists(path)) return;
+            if(GodotObject.IsInstanceValid(player)) player!.QueueFree();
+            var voice=new AudioStreamPlayer { Stream=GD.Load<AudioStream>(path) };
+            player=voice;
+            scene.AddChild(voice);
+            voice.Finished+=voice.QueueFree;
+            voice.Play();
         }
         catch(Exception e) { GD.PushWarning(e.Message); }
     }
