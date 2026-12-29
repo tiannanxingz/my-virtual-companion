@@ -10,12 +10,26 @@ article svg{display:block;width:100%;background:radial-gradient(ellipse at cente
 @keyframes glowStar{to{opacity:.65;transform:scale(.88)}}
 @keyframes flow{to{stroke-dashoffset:-72}}
 @media(prefers-reduced-motion:no-preference){
-#motion:checked ~ #ui .orbit{animation:turnStar 14s linear infinite}
-#motion:checked ~ #ui .pulse{animation:glowStar 2s ease-in-out infinite alternate}
-#motion:checked ~ #ui .stream{animation:flow 2s linear infinite}
+#motion:checked ~ :is(#ui,dialog) .orbit{animation:turnStar 14s linear infinite}
+#motion:checked ~ :is(#ui,dialog) .pulse{animation:glowStar 2s ease-in-out infinite alternate}
+#motion:checked ~ :is(#ui,dialog) .stream{animation:flow 2s linear infinite}
+}
+
+.slot{display:flex;flex-direction:column;gap:6px;perspective:850px}
+.face{display:grid;flex:1;touch-action:manipulation;user-select:none;padding:7px;transform-style:preserve-3d}
+.face span{grid-area:1/1;align-self:center;backface-visibility:hidden}
+.face .back,.flipped{transform:rotateY(180deg)}
+.back svg{margin:0}
+dialog{background:#18152d;color:white;width:min(760px,90vw);border:1px solid #9788cb;border-radius:16px}dialog::backdrop{background:#08071bdd}
+.halo{transform-origin:70px 100px}
+@keyframes revolve{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){
+#motion:checked ~ :is(#ui,dialog) .face{transition:transform .32s}
+#motion:checked ~ :is(#ui,dialog) .flipped .halo{animation:revolve 20s linear infinite}
+#motion:checked ~ :is(#ui,dialog) .flipped .front *{animation-play-state:paused}
 }
 </style><small>✧　战斗试作　/　01</small><h1>星辉之龙 · GPT</h1>
-<input type="checkbox" id="motion" checked><label for="motion"> 精选卡动效（观星、吐息）</label><div id="ui"></div>
+<input type="checkbox" id="motion" checked><label for="motion"> 精选卡动效（观星、吐息）</label> <button onclick="openCollection()">全部卡牌</button><dialog id="collection"><button onclick="this.closest('dialog').close()">返回战斗</button><h2>全部卡牌 · 星辉之龙</h2><p>双击卡牌查看背面，再双击翻回。键盘可用空格键。</p><article id="catalog"></article></dialog><div id="ui"></div>
 <p>✧ 星核　每回合首次在攻击与技能之间切换，获得 1 星辉。每回合重新计算。</p>
 <p>✧ 学习　同名牌共享经验。每用一次，下一次效果提高 2，最多提高 6。经验持续整场战斗。</p>
 <p>✧ 龙化　消耗 4 星辉，本回合接下来的每张牌额外结算一次。额外结算不增加经验。</p>
@@ -45,7 +59,34 @@ function illustration(i){
  ]
  return '<svg aria-hidden="true" viewBox="0 0 140 84"><path fill="#827ba4" d="M0 82L34 52L48 65L95 35L140 80V84H0Z" opacity=".32"/>'+motifs[i]+'</svg>'
 }
+function cardBack(special){
+ const ticks=Array.from({length:12},(_,k)=>'<path transform="rotate('+k*30+' 70 100)" d="M70 42l2 6-2 4-2-4Z"/>').join('')
+ return `<svg viewBox="0 0 140 200" aria-label="星翼卡背">
+ <rect x="5" y="5" width="130" height="190" rx="10" fill="none" stroke="#c6b9ff"/>
+ <path d="M10 45V11H44L70 31L96 11H130V45M10 155V189H44L70 169L96 189H130V155" fill="none" stroke="#9386ce"/>
+ <g class="${special?'halo':''}" fill="#ddd6ff">
+ <circle cx="70" cy="100" r="52" fill="none" stroke="#a0bbee"/>
+ ${ticks}<circle cx="70" cy="48" r="3" fill="#fff"/></g>
+ <g fill="#c3b5ff">${['','translate(140 0) scale(-1 1)'].map(t=>'<path transform="'+t+'" d="M64 108Q55 80 14 69L32 99L25 97L46 119L39 118L63 137L51 111L56 114L39 90Z"/>').join('')}</g>
+ <path fill="#edffff" d="M70 55L76 92L97 100L76 106L70 145L64 106L43 100L64 92Z"/>
+ <path fill="#846de3" d="M70 84L75 100L70 116L65 100Z"/>
+ </svg>`
+}
+function flip(button){
+ const back=button.classList.toggle('flipped')
+ button.setAttribute('aria-pressed',String(back))
+
+}
+function renderCard(i,j){
+ const front=illustration(i)+names[i]+' · 1费<br><b>'+([0,3].includes(i)?'伤害 ':'格挡 ')+(j===undefined?base[i]:value(i))+'</b><br>'+(i===2?'星辉 +'+(j!==undefined&&dragon?2:1)+'<br>':'')+(j===undefined?'基础卡面':'学习 '+xp[i]+'/3')
+ if(j!==undefined)return '<button onclick="play('+j+')" '+(energy?'':'disabled')+'>'+front+'</button>'
+ return `<div class="slot"><button class="face" aria-pressed="false" aria-label="${names[i]}，双击翻面" onclick="if(event.detail===0)flip(this)" ondblclick="flip(this)"><span class="front">${front}</span><span class="back">${cardBack(i===2||i===3)}</span></button></div>`
+}
+function openCollection(){
+ document.getElementById('catalog').innerHTML=names.map((_,i)=>renderCard(i)).join('')
+ document.getElementById('collection').showModal()
+}
 function draw(){let done=!foe||!hp
-document.getElementById('ui').innerHTML='<section>第 '+(turn+1)+' 回合　◆　守塔石像　'+foe+' / 115　<strong>将攻击 '+intent()+'</strong><br>GPT　生命 '+hp+' / 42　格挡 '+block+'<br><b>能量 '+energy+' / 3　✧ 星辉 '+stars+(dragon?'　龙化中':'')+'</b>　'+(earned?'星核已触发':last==-1?'星核就绪':last?'打攻击牌可充能':'打技能牌可充能')+'</section><p>'+(!foe?'胜利！「这招，我记住了。」':!hp?'挑战失败，试试在重击前龙化。':msg)+'</p>'+(done?'':'<article>'+hand.map((i,j)=>'<button onclick="play('+j+')" '+(!energy?'disabled':'')+'>'+illustration(i)+names[i]+' · 1费<br><b>'+([0,3].includes(i)?'伤害 ':'格挡 ')+value(i)+'</b><br>'+(i===2?'星辉 +'+(dragon?2:1)+'<br>':'')+'学习 '+xp[i]+'/3</button>').join('')+'</article>')+'<footer>'+(done?'':'<button onclick="shiftForm()" '+(stars<4||dragon||!energy?'disabled':'')+'>龙化 · 4 ✧</button><button onclick="end()">结束回合</button>')+'<button onclick="start()">重新挑战</button></footer>'}
+document.getElementById('ui').innerHTML='<section>第 '+(turn+1)+' 回合　◆　守塔石像　'+foe+' / 115　<strong>将攻击 '+intent()+'</strong><br>GPT　生命 '+hp+' / 42　格挡 '+block+'<br><b>能量 '+energy+' / 3　✧ 星辉 '+stars+(dragon?'　龙化中':'')+'</b>　'+(earned?'星核已触发':last==-1?'星核就绪':last?'打攻击牌可充能':'打技能牌可充能')+'</section><p>'+(!foe?'胜利！「这招，我记住了。」':!hp?'挑战失败，试试在重击前龙化。':msg)+'</p>'+(done?'':'<article>'+hand.map(renderCard).join('')+'</article>')+'<footer>'+(done?'':'<button onclick="shiftForm()" '+(stars<4||dragon||!energy?'disabled':'')+'>龙化 · 4 ✧</button><button onclick="end()">结束回合</button>')+'<button onclick="start()">重新挑战</button></footer>'}
 start()
 </script></html>
