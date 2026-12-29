@@ -1,12 +1,11 @@
 """Local ComfyUI, standard SDXL checkpoint. Dry run unless --queue."""
 import argparse, json, urllib.request
 
-subjects = {
-    "Claw": "a single sweeping spectral dragon claw carving three violet arcs through dark stone",
-    "Wing": "a pale lavender dragon wing folded into a shield, sparks bouncing off pearl scales",
-    "Stargaze": "a tiny constellation reflected in a floating silver crystal above an open palm",
-    "Breath": "an ivory dragon exhaling a torrent of violet starlight diagonally across the sky",
-}
+if __package__:
+    from .briefs import load
+else:
+    from briefs import load
+subjects={k:v[3] for k,v in load().items()}
 
 def graph(model, name, seed):
     def node(kind, **args):
@@ -31,6 +30,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--model")
     p.add_argument("--queue", action="store_true")
+    p.add_argument('--cards',nargs='+',choices=list(subjects),default=['Claw','Wing','Stargaze','Breath'])
     args = p.parse_args()
     info = api("object_info")
     missing = {v["class_type"] for v in graph("", "Claw", 1).values()} - info.keys()
@@ -42,4 +42,5 @@ if __name__ == "__main__":
         if not args.model or args.model not in models:
             p.error("Specify an installed SDXL checkpoint with --model")
         for seed, name in enumerate(subjects, 1729):
+            if name not in args.cards: continue
             print(name, api("prompt", {"prompt":graph(args.model,name,seed)})["prompt_id"])
