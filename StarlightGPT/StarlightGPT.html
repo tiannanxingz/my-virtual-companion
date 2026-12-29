@@ -1,8 +1,21 @@
 <!doctype html><html lang=zh><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>星辉之龙 · GPT</title>
 <style>
 body{background:radial-gradient(ellipse at top,#392958,#100f22 75%);color:#f6f1ff;font:16px/1.8 system-ui;margin:5vh auto;padding:0 4%;max-width:850px;min-height:95vh}small{letter-spacing:3px;color:#c9b6ff}h1{font-family:serif;margin:5px 0}section,button{border:1px solid #8472ac;border-radius:14px;background:#282241;color:inherit;padding:14px;font:inherit}section{margin:15px 0;background:#15132a}button{cursor:pointer}button:hover{border-color:white}button:disabled{opacity:.45}article{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:9px}article button{background:linear-gradient(150deg,#53426e,#211c36);min-height:145px}b{color:#95efef}strong{color:#ffbf99}footer{display:flex;gap:10px;margin:18px 0}footer button:first-child{background:#60458c}p{color:#dbd0ec}
+
+article svg{display:block;width:100%;background:radial-gradient(ellipse at center,#534497,#100f28);border-radius:8px;margin-bottom:8px}
+.orbit,.pulse{transform-origin:70px 42px}
+.orbit{transform:rotate(-22deg)}
+.stream{stroke-dasharray:26 10}
+@keyframes turnStar{to{transform:rotate(338deg)}}
+@keyframes glowStar{to{opacity:.65;transform:scale(.88)}}
+@keyframes flow{to{stroke-dashoffset:-72}}
+@media(prefers-reduced-motion:no-preference){
+#motion:checked ~ #ui .orbit{animation:turnStar 14s linear infinite}
+#motion:checked ~ #ui .pulse{animation:glowStar 2s ease-in-out infinite alternate}
+#motion:checked ~ #ui .stream{animation:flow 2s linear infinite}
+}
 </style><small>✧　战斗试作　/　01</small><h1>星辉之龙 · GPT</h1>
-<div id="ui"></div>
+<input type="checkbox" id="motion" checked><label for="motion"> 精选卡动效（观星、吐息）</label><div id="ui"></div>
 <p>✧ 星核　每回合首次在攻击与技能之间切换，获得 1 星辉。每回合重新计算。</p>
 <p>✧ 学习　同名牌共享经验。每用一次，下一次效果提高 2，最多提高 6。经验持续整场战斗。</p>
 <p>✧ 龙化　消耗 4 星辉，本回合接下来的每张牌额外结算一次。额外结算不增加经验。</p>
@@ -23,7 +36,16 @@ if(i===2)stars+=dragon?2:1
 xp[i]=Math.min(3,xp[i]+1);msg=names[i]+' · '+(t?'格挡 +':'伤害 ')+n+(xp[i]===3?'　已精通':'　下次基础效果 +2');draw()}
 function shiftForm(){if(stars>=4&&!dragon&&energy>0){stars-=4;dragon=true;msg='「学会了。现在，跟上我的节奏。」';draw()}}
 function end(){let loss=Math.max(0,intent()-block);hp=Math.max(0,hp-loss);turn++;msg='上一回合受到 '+loss+' 点伤害';next()}
+function illustration(i){
+ const motifs=[
+  '<path d="M12 67 Q37 23 99 8 Q45 34 12 67 M34 72 Q62 25 114 12 Q76 34 34 72 M62 72 Q80 39 125 26 Q102 45 62 72" fill="#eae2ff"/>',
+  '<path d="M27 9 Q63 25 106 13 Q112 56 70 76 Q30 61 27 9" fill="#7774ba" stroke="#ecedff" stroke-width="2"/><path d="M29 12 L70 74 L61 34 L103 18 L70 53 L84 29 Z" fill="#ccfaff"/>',
+  '<g class="orbit" stroke="#abddff"><ellipse cx="70" cy="42" rx="53" ry="17" fill="none"/><circle cx="17" cy="42" r="3" fill="white"/><circle cx="123" cy="42" r="2" fill="white"/></g><path class="pulse" d="M70 6 L76 35 L99 42 L76 48 L70 78 L64 48 L41 42 L64 35Z" fill="#f7edff"/>',
+  '<path d="M0 58 Q36 32 78 39 L140 5 L140 55 Q95 42 66 57 T0 58" fill="#946aff"/><path class="stream" d="M-10 62 Q36 34 71 47 T155 15" fill="none" stroke="#bcfaff" stroke-width="5" stroke-linecap="round"/>'
+ ]
+ return '<svg aria-hidden="true" viewBox="0 0 140 84"><path fill="#827ba4" d="M0 82L34 52L48 65L95 35L140 80V84H0Z" opacity=".32"/>'+motifs[i]+'</svg>'
+}
 function draw(){let done=!foe||!hp
-document.getElementById('ui').innerHTML='<section>第 '+(turn+1)+' 回合　◆　守塔石像　'+foe+' / 115　<strong>将攻击 '+intent()+'</strong><br>GPT　生命 '+hp+' / 42　格挡 '+block+'<br><b>能量 '+energy+' / 3　✧ 星辉 '+stars+(dragon?'　龙化中':'')+'</b>　'+(earned?'星核已触发':last==-1?'星核就绪':last?'打攻击牌可充能':'打技能牌可充能')+'</section><p>'+(!foe?'胜利！「这招，我记住了。」':!hp?'挑战失败，试试在重击前龙化。':msg)+'</p>'+(done?'':'<article>'+hand.map((i,j)=>'<button onclick="play('+j+')" '+(!energy?'disabled':'')+'>'+names[i]+' · 1费<br><b>'+([0,3].includes(i)?'伤害 ':'格挡 ')+value(i)+'</b><br>'+(i===2?'星辉 +'+(dragon?2:1)+'<br>':'')+'学习 '+xp[i]+'/3</button>').join('')+'</article>')+'<footer>'+(done?'':'<button onclick="shiftForm()" '+(stars<4||dragon||!energy?'disabled':'')+'>龙化 · 4 ✧</button><button onclick="end()">结束回合</button>')+'<button onclick="start()">重新挑战</button></footer>'}
+document.getElementById('ui').innerHTML='<section>第 '+(turn+1)+' 回合　◆　守塔石像　'+foe+' / 115　<strong>将攻击 '+intent()+'</strong><br>GPT　生命 '+hp+' / 42　格挡 '+block+'<br><b>能量 '+energy+' / 3　✧ 星辉 '+stars+(dragon?'　龙化中':'')+'</b>　'+(earned?'星核已触发':last==-1?'星核就绪':last?'打攻击牌可充能':'打技能牌可充能')+'</section><p>'+(!foe?'胜利！「这招，我记住了。」':!hp?'挑战失败，试试在重击前龙化。':msg)+'</p>'+(done?'':'<article>'+hand.map((i,j)=>'<button onclick="play('+j+')" '+(!energy?'disabled':'')+'>'+illustration(i)+names[i]+' · 1费<br><b>'+([0,3].includes(i)?'伤害 ':'格挡 ')+value(i)+'</b><br>'+(i===2?'星辉 +'+(dragon?2:1)+'<br>':'')+'学习 '+xp[i]+'/3</button>').join('')+'</article>')+'<footer>'+(done?'':'<button onclick="shiftForm()" '+(stars<4||dragon||!energy?'disabled':'')+'>龙化 · 4 ✧</button><button onclick="end()">结束回合</button>')+'<button onclick="start()">重新挑战</button></footer>'}
 start()
 </script></html>
