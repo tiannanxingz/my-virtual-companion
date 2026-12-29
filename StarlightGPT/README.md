@@ -24,3 +24,11 @@
 ## 星翼卡背
 
 仅在「全部卡牌」图鉴中双击翻面，再双击翻回，键盘聚焦后可按空格。图鉴展示基础数值，不可出牌。战斗手牌仅单击出牌，完全不加载卡背或翻面操作。四张牌共用银翼星核图案，观星和吐息背面有动态星环。关闭动效或系统减少动态效果时保留静态翻面。游戏接入时隐藏抽牌堆保持一致，避免泄露牌序。
+
+## Windows 开发准备
+
+在 StarlightGPT 目录运行 `python prepare.py`，检查 Steam 默认目录及附加库、游戏程序集、mods 下的 BaseLib、PATH 中的 Godot 和 .NET SDK。可用 `--game "D:\SteamLibrary\steamapps\common\Slay the Spire 2"` 指定位置。检查不修改游戏。工坊安装的依赖和未加入 PATH 的 Godot 可能无法识别。
+
+`python prepare.py --create` 通过 dotnet 安装 Alchyr.Sts2.Templates 2.5.4，从模板列表识别 Character 模板，生成到被忽略的 LocalCharacter。已有目录不会覆盖。这一步需要联网，生成后仍需连接 Core、配置游戏路径并验证版本。不要将游戏程序集提交到仓库。
+
+`dotnet run --project Checks` 检查 C# 核心规则；`node test.cjs` 检查网页。开局星爪与翼盾各四张、观星和吐息各一张，每回合五张，回合末弃掉余牌，抽牌堆用尽时重洗弃牌堆。设备语音和星翼动画仅在网页可用。

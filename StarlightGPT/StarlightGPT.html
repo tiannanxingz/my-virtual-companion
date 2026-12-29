@@ -102,12 +102,30 @@ function cue(key,manual=false){
 initVoices()
 let hp,foe,turn,energy,block,stars,last,earned,dragon,xp,hand,msg
 const names=['星爪','翼盾','观星','吐息'],base=[6,5,3,9]
-function start(){stopVoice();lastLine=-Infinity;if(typeof window!=="undefined")el("subtitle").textContent="「让我先看看它的出招。」";hp=42;foe=115;turn=0;stars=2;xp=[0,0,0,0];msg='「让我先看看它的出招。」';next()}
+const starter=[0,0,0,0,1,1,1,1,2,3]
+let pile,discard
+function shuffle(cards){
+ for(let n=cards.length-1;n>0;n--){
+  const j=Math.floor(Math.random()*(n+1))
+  ;[cards[n],cards[j]]=[cards[j],cards[n]]
+ }
+ return cards
+}
+function start(){
+ pile=shuffle([...starter]);discard=[];hand=[]
+stopVoice();lastLine=-Infinity;if(typeof window!=="undefined")el("subtitle").textContent="「让我先看看它的出招。」";hp=42;foe=115;turn=0;stars=2;xp=[0,0,0,0];msg='「让我先看看它的出招。」';next()}
 function intent(){return [8,15,5,21][turn%4]}
-function next(){energy=3;block=0;last=-1;earned=dragon=false;hand=[0,1,2,3,turn%2];draw()}
+function next(){energy=3;block=0;last=-1;earned=dragon=false;discard.push(...hand)
+ hand=[]
+ while(hand.length<5 && (pile.length||discard.length)){
+  if(!pile.length){pile=shuffle(discard);discard=[]}
+  hand.push(pile.pop())
+ }
+ draw()}
 function value(i){return (base[i]+xp[i]*2)*(dragon?2:1)}
 function play(j){if(!energy||hp<=0||foe<=0||hand[j]==null)return
 let i=hand.splice(j,1)[0],t=i%2===0?0:1
+discard.push(i)
 if(i===2||i===3)t=1-t
 if(last>=0&&last!==t&&!earned){stars++;earned=true}
 last=t;energy--;let n=value(i)
@@ -115,7 +133,7 @@ if(t)block+=n;else foe=Math.max(0,foe-n)
 if(i===2)stars+=dragon?2:1
 const learned=xp[i]===2;xp[i]=Math.min(3,xp[i]+1);msg=names[i]+' · '+(t?'格挡 +':'伤害 ')+n+(xp[i]===3?'　已精通':'　下次基础效果 +2');draw();if(!foe)cue('win');else if(learned)cue('learn')}
 function shiftForm(){if(stars>=4&&!dragon&&energy>0){stars-=4;dragon=true;msg='「学会了。现在，跟上我的节奏。」';draw();cue('form')}}
-function end(){let loss=Math.max(0,intent()-block);hp=Math.max(0,hp-loss);turn++;msg='上一回合受到 '+loss+' 点伤害';next();if(loss)cue(hp?'hurt':'lose')}
+function end(){if(!hp||!foe)return;let loss=Math.max(0,intent()-block);hp=Math.max(0,hp-loss);turn++;msg='上一回合受到 '+loss+' 点伤害';next();if(loss)cue(hp?'hurt':'lose')}
 function illustration(i){
  const motifs=[
   '<path d="M12 67 Q37 23 99 8 Q45 34 12 67 M34 72 Q62 25 114 12 Q76 34 34 72 M62 72 Q80 39 125 26 Q102 45 62 72" fill="#eae2ff"/>',
@@ -153,6 +171,6 @@ function openCollection(){
  document.getElementById('collection').showModal()
 }
 function draw(){let done=!foe||!hp
-document.getElementById('ui').innerHTML='<section>第 '+(turn+1)+' 回合　◆　守塔石像　'+foe+' / 115　<strong>将攻击 '+intent()+'</strong><br>GPT　生命 '+hp+' / 42　格挡 '+block+'<br><b>能量 '+energy+' / 3　✧ 星辉 '+stars+(dragon?'　龙化中':'')+'</b>　'+(earned?'星核已触发':last==-1?'星核就绪':last?'打攻击牌可充能':'打技能牌可充能')+'</section><p>'+(!foe?'胜利！「这招，我记住了。」':!hp?'挑战失败，试试在重击前龙化。':msg)+'</p>'+(done?'':'<article>'+hand.map(renderCard).join('')+'</article>')+'<footer>'+(done?'':'<button onclick="shiftForm()" '+(stars<4||dragon||!energy?'disabled':'')+'>龙化 · 4 ✧</button><button onclick="end()">结束回合</button>')+'<button onclick="start()">重新挑战</button></footer>'}
+document.getElementById('ui').innerHTML='<section>第 '+(turn+1)+' 回合　◆　守塔石像　'+foe+' / 115　<strong>将攻击 '+intent()+'</strong><br>GPT　生命 '+hp+' / 42　格挡 '+block+'<br><b>能量 '+energy+' / 3　✧ 星辉 '+stars+(dragon?'　龙化中':'')+'</b>　'+(earned?'星核已触发':last==-1?'星核就绪':last?'打攻击牌可充能':'打技能牌可充能')+'<br>抽牌堆 '+pile.length+'　手牌 '+hand.length+'　弃牌堆 '+discard.length+'</section><p>'+(!foe?'胜利！「这招，我记住了。」':!hp?'挑战失败，试试在重击前龙化。':msg)+'</p>'+(done?'':'<article>'+hand.map(renderCard).join('')+'</article>')+'<footer>'+(done?'':'<button onclick="shiftForm()" '+(stars<4||dragon||!energy?'disabled':'')+'>龙化 · 4 ✧</button><button onclick="end()">结束回合</button>')+'<button onclick="start()">重新挑战</button></footer>'}
 start()
 </script></html>
